@@ -1,0 +1,28 @@
+{
+  "dashboard": "http://192.168.1.10:8787",
+  "device": "redfinger-01",
+  "mode": "adb",
+  "interval": 10,
+  "adb_serial": "",
+  "detect_cmd": "pidof com.roblox.client",
+  "grace_seconds": 10,
+  "fallback_local_rejoin": true,
+  "screenshot_on_event": true,
+  "screenshot_delay": "6-8",
+  "udp_threshold": 5.0,
+  "udp_window": 1.5,
+  "check_foreground": true,
+  "local_cooldown": 60,
+  "accounts": [
+    {
+      "username": "acc_garden_01",
+      "place_id": "1234567890",
+      "job_id": ""
+    },
+    {
+      "username": "acc_garden_02",
+      "place_id": "1234567890",
+      "job_id": ""
+    }
+  ]
+}

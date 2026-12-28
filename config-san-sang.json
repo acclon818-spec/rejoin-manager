@@ -1,0 +1,22 @@
+{
+  "dashboard": "https://rejoin-manager.onrender.com",
+  "device": "dien-thoai-01",
+  "mode": "local",
+  "interval": 10,
+  "detect_cmd": "pidof com.roblox.client",
+  "grace_seconds": 10,
+  "fallback_local_rejoin": true,
+  "screenshot_on_event": true,
+  "screenshot_delay": "6-8",
+  "udp_threshold": 5.0,
+  "udp_window": 1.5,
+  "check_foreground": true,
+  "local_cooldown": 60,
+  "accounts": [
+    {
+      "username": "acc1",
+      "place_id": "1099835739059298961",
+      "job_id": ""
+    }
+  ]
+}
