@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rejoin Manager</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand"><span class="logo small">⟳</span> REJOIN MANAGER</div>
+    <div class="topbar-right">
+      <span id="liveDot" class="live-dot"></span>
+      <span id="liveText" class="muted">đang kết nối…</span>
+      <span id="whoami" class="muted small"></span>
+      <button id="btnLogout" class="btn ghost small">Thoát</button>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- Thong ke -->
+    <section class="stats">
+      <div class="stat">
+        <div class="stat-label">Tổng tài khoản</div>
+        <div class="stat-value" id="stTotal">0</div>
+      </div>
+      <div class="stat ok">
+        <div class="stat-label">Đang treo</div>
+        <div class="stat-value" id="stOnline">0</div>
+      </div>
+      <div class="stat bad">
+        <div class="stat-label">Rớt mạng</div>
+        <div class="stat-value" id="stOffline">0</div>
+      </div>
+      <div class="stat warn">
+        <div class="stat-label">Đang rejoin</div>
+        <div class="stat-value" id="stRejoining">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Rejoin hôm nay</div>
+        <div class="stat-value" id="stToday">0</div>
+      </div>
+    </section>
+
+    <!-- Thiet bi: RAM / CPU / GPU -->
+    <section id="deviceSection" class="devices hidden">
+      <div class="panel-head">
+        <h2>Tài nguyên thiết bị</h2>
+        <span id="deviceCount" class="muted small"></span>
+      </div>
+      <div id="deviceGrid" class="device-grid"></div>
+    </section>
+
+    <!-- Tu dong rejoin -->
+    <section class="settings">
+      <label class="switch">
+        <input type="checkbox" id="setAuto">
+        <span class="slider"></span>
+        <span class="switch-label">Tự động rejoin</span>
+      </label>
+      <span class="mode-note">⟳ Chỉ rejoin khi phát hiện <b>disconnect thật</b> — không rejoin theo hẹn giờ</span>
+      <label class="field">Nghỉ giữa 2 lần
+        <input type="number" id="setCooldown" min="10" max="3600" step="1">
+        <em>giây</em>
+      </label>
+      <button id="btnSaveSettings" class="btn primary small">Lưu</button>
+      <span id="setMsg" class="muted small"></span>
+    </section>
+
+    <!-- Thong bao Discord -->
+    <section class="settings discord">
+      <label class="switch">
+        <input type="checkbox" id="setNotifyOn">
+        <span class="slider"></span>
+        <span class="switch-label">Thông báo Discord</span>
+      </label>
+      <label class="field grow">Webhook
+        <input type="password" id="setWebhook" placeholder="https://discord.com/api/webhooks/..." autocomplete="off">
+      </label>
+      <button id="btnTestNotify" class="btn ghost small">Gửi thử</button>
+      <button id="btnSaveNotify" class="btn primary small">Lưu</button>
+      <span id="notifyMsg" class="muted small"></span>
+      <div class="evt-row">
+        <span class="muted small">Sự kiện:</span>
+        <label class="evt"><input type="checkbox" id="evAuto" value="auto_rejoin"> Tự động rejoin</label>
+        <label class="evt"><input type="checkbox" id="evRejoin" value="rejoin"> Rejoin tay</label>
+        <label class="evt"><input type="checkbox" id="evOffline" value="offline"> Mất kết nối</label>
+        <label class="evt"><input type="checkbox" id="evOnline" value="online"> Online lại</label>
+        <label class="evt"><input type="checkbox" id="evHot" value="device_hot"> Quá tải</label>
+        <label class="field">Ngưỡng quá tải
+          <input type="number" id="setHot" min="50" max="100" step="1">
+          <em>%</em>
+        </label>
+        <label class="field">Nghỉ giữa 2 lần báo
+          <input type="number" id="setNotifyCd" min="5" max="3600" step="1">
+          <em>giây</em>
+        </label>
+      </div>
+    </section>
+
+    <!-- Tai khoan dang nhap web -->
+    <section class="settings">
+      <div class="switch-label" style="font-weight:700;">Tài khoản đăng nhập web</div>
+      <span class="mode-note">Dùng để đăng nhập vào web này từ máy khác — ai có tài khoản mới điều khiển được</span>
+      <div id="userList" class="user-list"></div>
+      <div class="user-add">
+        <input type="text" id="newUserName" placeholder="Tên đăng nhập mới" autocomplete="off">
+        <input type="password" id="newUserPwd" placeholder="Mật khẩu (từ 4 ký tự)" autocomplete="new-password">
+        <button id="btnAddUser" class="btn primary small">+ Tạo tài khoản</button>
+        <span id="userMsg" class="muted small"></span>
+      </div>
+    </section>
+
+    <!-- Thanh cong cu -->
+    <section class="toolbar">
+      <input id="search" type="search" placeholder="🔍 Tìm tài khoản, place ID, thiết bị…">
+      <div class="toolbar-actions">
+        <button id="btnRejoinAll" class="btn ghost">⟳ Rejoin tất cả acc rớt mạng</button>
+        <button id="btnAdd" class="btn primary">+ Thêm tài khoản</button>
+      </div>
+    </section>
+
+    <div class="layout">
+      <!-- Bang tai khoan -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Danh sách tài khoản</h2>
+          <span id="tableCount" class="muted small"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tài khoản</th>
+                <th>Place ID</th>
+                <th>Thiết bị</th>
+                <th>Trạng thái</th>
+                <th>Lần cuối</th>
+                <th class="num">Rejoin</th>
+                <th class="num">Tự động</th>
+                <th class="right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+          <div id="emptyState" class="empty hidden">
+            <p>Chưa có tài khoản nào.</p>
+            <button class="btn primary" onclick="openAccountModal()">+ Thêm tài khoản đầu tiên</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Nhat ky -->
+      <aside class="panel side">
+        <div class="panel-head">
+          <h2>Nhật ký</h2>
+          <span class="muted small">60 sự kiện gần nhất</span>
+        </div>
+        <div id="eventList" class="events"></div>
+      </aside>
+    </div>
+
+    <footer class="footer">
+      Tự động làm mới mỗi 4 giây · Ngưỡng rớt mạng: <span id="staleSec">45</span>s
+    </footer>
+  </main>
+</div>
+
+<!-- ======================= MODAL TAI KHOAN ======================= -->
+<div id="accountModal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="modalTitle">Thêm tài khoản</h3>
+      <button class="icon-btn" onclick="closeAccountModal()">✕</button>
+    </div>
+    <form id="accountForm">
+      <input type="hidden" id="accId">
+      <label>Tên tài khoản Roblox <span class="req">*</span>
+        <input id="accUsername" required placeholder="Ví dụ: acc_garden_01">
+      </label>
+      <label>Tên hiển thị
+        <input id="accDisplay" placeholder="Ghi chú ngắn (không bắt buộc)">
+      </label>
+      <div class="row2">
+        <label>Place ID
+          <input id="accPlace" placeholder="Ví dụ: 1234567890">
+        </label>
+        <label>Job ID (server)
+          <input id="accJob" placeholder="Để trống nếu vào server bất kỳ">
+        </label>
+      </div>
+      <div class="row2">
+        <label>Thiết bị
+          <input id="accDevice" placeholder="Ví dụ: redfinger-01">
+        </label>
+        <label>Ghi chú
+          <input id="accNote" placeholder="Ghi chú thêm">
+        </label>
+      </div>
+      <label class="checkline">
+        <input type="checkbox" id="accAuto" checked>
+        Tự động rejoin khi acc này bị disconnect
+      </label>
+      <div id="modalErr" class="form-err"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" onclick="closeAccountModal()">Huỷ</button>
+        <button type="submit" class="btn primary">Lưu</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ======================= MODAL REJOIN ======================= -->
+<div id="rejoinModal" class="modal hidden">
+  <div class="modal-card small">
+    <div class="modal-head">
+      <h3>Đã gửi lệnh rejoin</h3>
+      <button class="icon-btn" onclick="document.getElementById('rejoinModal').classList.add('hidden')">✕</button>
+    </div>
+    <p id="rejoinMsg" class="muted"></p>
+    <div class="rejoin-links">
+      <a id="rejoinDeeplink" class="btn primary wide" href="#">Mở bằng ứng dụng Roblox (điện thoại)</a>
+      <a id="rejoinWeb" class="btn ghost wide" href="#" target="_blank" rel="noopener">Mở bằng trình duyệt</a>
+    </div>
+    <p class="muted small">Nếu đã chạy <b>agent</b> trên thiết bị, lệnh sẽ được tự động thực thi trong vòng vài giây.</p>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
