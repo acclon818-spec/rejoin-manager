@@ -345,10 +345,36 @@ def delete_session(token: str) -> None:
 
 def ensure_default_user() -> None:
     n = conn().execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+
+    # Bien moi truong REJOIN_ADMIN_USER / REJOIN_ADMIN_PASS:
+    # dat 1 lan tren Render (Environment) -> moi lan khoi dong se dam bao
+    # tai khoan nay ton tai voi mat khau nay -> tk KHONG bi mat khi Render restart.
+    env_user = os.environ.get("REJOIN_ADMIN_USER", "").strip()
+    env_pass = os.environ.get("REJOIN_ADMIN_PASS", "")
+    if env_user and env_pass:
+        row = conn().execute("SELECT id FROM users WHERE username = ?", (env_user,)).fetchone()
+        if row:
+            salt = secrets.token_hex(16)
+            conn().execute(
+                "UPDATE users SET salt = ?, pwd_hash = ? WHERE id = ?",
+                (salt, _hash_pwd(env_pass, salt), row["id"]),
+            )
+        else:
+            ok, err = create_user(env_user, env_pass)
+            if ok:
+                print(f"[tai khoan] da tao tai khoan tu bien moi truong: {env_user}")
+            else:
+                print(f"[tai khoan] khong tao duoc tu bien moi truong: {err}")
+        conn().commit()
+        if n == 0:
+            print("            (tk luu qua bien moi truong -> khong so mat khi Render restart)")
+        return
+
     if n == 0:
         create_user("admin", "admin")
         print("[tai khoan] lan dau chay -> tao tai khoan mac dinh: admin / admin")
         print("            Hay doi mat khau ngay trong web (Cai dat -> Tai khoan dang nhap)")
+        print("            Muon tk khong bi mat khi Render restart: dat bien REJOIN_ADMIN_USER + REJOIN_ADMIN_PASS")
 
 
 ROUTES: list[tuple[str, str, callable]] = []

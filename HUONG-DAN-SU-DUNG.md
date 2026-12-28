@@ -366,8 +366,20 @@ Xoá tài khoản: nút **Xoá** cạnh từng người (luôn giữ lại ít n
 |---|---|
 | Ai không đăng nhập | chỉ thấy trang Đăng nhập, không đọc được số liệu nào |
 | Đăng nhập giữ được | **30 ngày**, sau đó phải đăng nhập lại |
+| Trang đăng nhập có ô **"Ghi nhớ tài khoản"** | tick vào → máy đó tự điền sẵn tên tài khoản cho lần sau |
 | Agent (máy treo acc) | KHÔNG cần đăng nhập — vẫn gửi heartbeat bình thường |
 | Nhiều người cùng lúc | được — mỗi người đăng nhập riêng, không cản nhau |
+
+### ⭐ LƯU TK MÃI MÃI — không sợ Render restart reset (nên làm!)
+
+Render free reset database mỗi lần restart → mật khẩu về admin/admin. Giải pháp: **đặt tài khoản vào biến môi trường của Render** — biến này sống sót qua mọi lần restart, server tự khôi phục tài khoản từ nó khi bật dậy:
+
+1. Vào **dashboard.render.com** → chọn service `rejoin-manager`
+2. Tab **Environment** → **Add Environment Variable** → thêm 2 dòng:
+   - Key: `REJOIN_ADMIN_USER` — Value: tên đăng nhập ní muốn (vd `congboy`)
+   - Key: `REJOIN_ADMIN_PASS` — Value: mật khẩu ní muốn (vd `matkhau123`)
+3. Bấm **Save Changes** → Render tự restart lại web (~1 phút)
+4. Xong! Từ giờ đăng nhập bằng `congboy / matkhau123` **mãi mãi**, Render restart bao nhiêu lần tk vẫn còn. Muốn đổi tk/mật khẩu → đổi Value ở đây rồi Save.
 
 ### Đăng nhập từ máy ngoài
 

@@ -6,48 +6,79 @@
 <title>Đăng nhập — Rejoin Manager</title>
 <style>
   :root {
-    --bg: #0d1420; --panel: #131c2b; --border: #24344a;
-    --text: #e8eef6; --muted: #8b9bab;
-    --green: #22c55e; --red: #ef4444;
+    --bg: #070b12; --panel: rgba(17,24,35,.85); --border: rgba(56,78,102,.4);
+    --text: #e9f1f8; --muted: #8698ab;
+    --green: #22c55e; --green-soft: #4ade80; --red: #ef4444;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    background: var(--bg); color: var(--text);
+    background:
+      radial-gradient(900px 480px at 15% -8%, rgba(34,197,94,.13) 0%, transparent 55%),
+      radial-gradient(820px 460px at 85% -10%, rgba(56,189,248,.12) 0%, transparent 55%),
+      radial-gradient(700px 500px at 50% 115%, rgba(139,92,246,.09) 0%, transparent 60%),
+      var(--bg);
+    background-attachment: fixed;
+    color: var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     min-height: 100vh; display: flex; align-items: center; justify-content: center;
     padding: 20px;
+    -webkit-font-smoothing: antialiased;
   }
   .card {
-    width: 100%; max-width: 380px; background: var(--panel);
-    border: 1px solid var(--border); border-radius: 16px; padding: 34px 30px;
+    width: 100%; max-width: 390px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 22px; padding: 38px 32px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 34px 90px rgba(0,0,0,.6);
+    animation: rise .3s ease;
   }
+  @keyframes rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
   .logo {
-    width: 52px; height: 52px; border-radius: 14px; margin: 0 auto 14px;
-    background: linear-gradient(180deg, #22c55e, #16a34a); color: #04150a;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 26px; font-weight: 900;
+    width: 60px; height: 60px; border-radius: 18px; margin: 0 auto 16px;
+    background: linear-gradient(140deg, #22c55e 0%, #0ea5e9 100%);
+    color: #04150a; display: flex; align-items: center; justify-content: center;
+    font-size: 30px; font-weight: 900;
+    box-shadow: 0 12px 34px rgba(34,197,94,.4), inset 0 1px 0 rgba(255,255,255,.35);
   }
-  h1 { font-size: 17px; text-align: center; letter-spacing: 2px; margin-bottom: 4px; }
-  .sub { color: var(--muted); font-size: 12.5px; text-align: center; margin-bottom: 26px; }
-  label { display: block; font-size: 12.5px; color: var(--muted); margin: 14px 0 6px; }
+  h1 {
+    font-size: 17px; text-align: center; letter-spacing: 2.5px; margin-bottom: 5px;
+    background: linear-gradient(90deg, #e9f1f8, #9fe8bd);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .sub { color: var(--muted); font-size: 12.5px; text-align: center; margin-bottom: 28px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 15px 0 7px; font-weight: 700; letter-spacing: .4px; }
   input {
-    width: 100%; padding: 11px 13px; font-size: 14px; color: var(--text);
-    background: #0a111c; border: 1px solid var(--border); border-radius: 10px;
-    outline: none;
+    width: 100%; padding: 12px 14px; font-size: 14px; color: var(--text);
+    background: rgba(8,13,20,.8); border: 1px solid var(--border); border-radius: 12px;
+    outline: none; transition: border-color .15s, box-shadow .15s;
   }
-  input:focus { border-color: var(--green); }
+  input:focus {
+    border-color: rgba(34,197,94,.65);
+    box-shadow: 0 0 0 3px rgba(34,197,94,.13);
+  }
+  .remember {
+    display: flex; align-items: center; gap: 8px; margin-top: 14px;
+    font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none;
+    font-weight: 600;
+  }
+  .remember input { width: 15px; height: 15px; accent-color: #22c55e; cursor: pointer; }
   button {
-    width: 100%; margin-top: 22px; padding: 12px; font-size: 14px; font-weight: 700;
-    color: #04150a; background: linear-gradient(180deg, #22c55e, #16a34a);
-    border: none; border-radius: 10px; cursor: pointer;
+    width: 100%; margin-top: 24px; padding: 13px; font-size: 14px; font-weight: 800;
+    letter-spacing: .5px; color: #04150a;
+    background: linear-gradient(160deg, #34d874, #16a34a);
+    border: none; border-radius: 12px; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(34,197,94,.3);
+    transition: transform .12s, filter .15s, box-shadow .15s;
   }
-  button:hover { filter: brightness(1.08); }
+  button:hover { filter: brightness(1.1); box-shadow: 0 8px 26px rgba(34,197,94,.45); }
+  button:active { transform: scale(.98); }
   button:disabled { opacity: .5; cursor: default; }
   .err {
-    display: none; margin-top: 14px; padding: 9px 12px; font-size: 13px;
-    color: #fca5a5; background: #2a1216; border: 1px solid #4b1d24; border-radius: 9px;
+    display: none; margin-top: 15px; padding: 10px 13px; font-size: 13px;
+    color: #fca5a5; background: rgba(42,18,22,.85); border: 1px solid rgba(127,44,56,.8);
+    border-radius: 11px;
   }
-  .note { margin-top: 20px; font-size: 12px; color: var(--muted); text-align: center; line-height: 1.5; }
+  .note { margin-top: 24px; font-size: 11.5px; color: var(--muted); text-align: center; line-height: 1.6; }
+  .note b { color: #9fe8bd; }
 </style>
 </head>
 <body>
@@ -58,11 +89,12 @@
   <div class="sub">Đăng nhập để quản lý tài khoản treo AFK</div>
 
   <form id="f">
-    <label>Tài khoản</label>
+    <label>TÀI KHOẢN</label>
     <input id="u" autocomplete="username" autofocus>
-    <label>Mật khẩu</label>
+    <label>MẬT KHẨU</label>
     <input id="p" type="password" autocomplete="current-password">
-    <button type="submit" id="btn">Đăng nhập</button>
+    <label class="remember"><input type="checkbox" id="r"> Ghi nhớ tài khoản trên máy này</label>
+    <button type="submit" id="btn">ĐĂNG NHẬP</button>
     <div id="err" class="err"></div>
   </form>
 
@@ -70,6 +102,14 @@
 </div>
 
 <script>
+const KEY = "rejoin_remember_user";
+const saved = localStorage.getItem(KEY);
+if (saved) {
+  document.getElementById("u").value = saved;
+  document.getElementById("r").checked = true;
+  document.getElementById("p").focus();
+}
+
 const f = document.getElementById("f");
 const err = document.getElementById("err");
 const btn = document.getElementById("btn");
@@ -90,6 +130,11 @@ f.addEventListener("submit", async (e) => {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
+      if (document.getElementById("r").checked) {
+        localStorage.setItem(KEY, document.getElementById("u").value.trim());
+      } else {
+        localStorage.removeItem(KEY);
+      }
       location.href = "/";
       return;
     }
@@ -100,7 +145,7 @@ f.addEventListener("submit", async (e) => {
     err.style.display = "block";
   }
   btn.disabled = false;
-  btn.textContent = "Đăng nhập";
+  btn.textContent = "ĐĂNG NHẬP";
 });
 </script>
 </body>
