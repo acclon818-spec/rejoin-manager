@@ -2,6 +2,58 @@
 
 ---
 
+## ⚡ LỘ TRÌNH TỪ ĐẦU (bản mới nhất — web đã có trên Render)
+
+> Trạng thái hiện có: **Web đã live** tại `https://rejoin-manager.onrender.com` (Render), **code đã trên GitHub** `acclon818-spec/rejoin-manager` (có `menu.py` — menu tiếng Việt điều khiển mọi thứ). Còn lại chỉ là lắp phần máy ảo + agent.
+
+### PHẦN 1 — Chuẩn bị máy ảo cloud (trên điện thoại thật)
+1. Play Store → cài **Redfinger** (hoặc VMOS Cloud) → đăng ký → tạo máy ảo (free trial ~6 giờ)
+
+### PHẦN 2 — Trong máy ảo (mở qua app cloud phone)
+2. Play Store **trong máy ảo** → cài **Roblox** → đăng nhập acc muốn treo
+3. Chrome **trong máy ảo** → `github.com/termux/termux-app/releases/latest` → tải APK **arm64-v8a** → cài (cho phép nguồn không xác định)
+4. Mở Termux:
+```bash
+pkg update -y && pkg install python wget -y
+termux-setup-storage    # bấm Cho phép
+```
+
+### PHẦN 3 — Tải tool vào Termux (trong máy ảo)
+5. Chrome trong máy ảo → đăng nhập GitHub (`acclon818-spec`) → vào repo `rejoin-manager` → mở lần lượt file `agent.py`, `menu.py` → bấm nút **Raw** → giữ để tải về (vào thư mục Download)
+   (Muốn nhanh hơn: đổi repo sang **Public** trong Settings → rồi trong Termux chạy `wget https://raw.githubusercontent.com/acclon818-spec/rejoin-manager/main/agent.py` và tương tự `menu.py`)
+6. Vào Termux:
+```bash
+mkdir -p ~/rejoin-agent
+mv /storage/emulated/0/Download/agent.py ~/rejoin-agent/
+mv /storage/emulated/0/Download/menu.py ~/rejoin-agent/
+cd ~/rejoin-agent
+```
+
+### PHẦN 4 — Tạo config + chạy (qua MENU, không cần gõ nano)
+7. `python3 menu.py` → chọn **5** (Tạo config):
+   - Link web: **Enter** (đã trỏ sẵn Render)
+   - Tên máy: Enter hoặc đặt `may-ao-01`
+   - Các câu sau: Enter hết
+   - **Tên acc**: tên hiển thị → **place_id**: số trong URL game `roblox.com/games/1099835739059298961/...`
+8. Menu → chọn **2** (Chạy nền — tự giữ wake-lock, tắt Termux vẫn chạy)
+
+### PHẦN 5 — Trên web (từ điện thoại thật)
+9. Chrome → `https://rejoin-manager.onrender.com` → đăng nhập **admin / admin**
+10. **Đổi mật khẩu ngay**: cuộn xuống "Tài khoản đăng nhập web" → Đổi mật khẩu
+11. Cài đặt: **Tự động rejoin BẬT** → Lưu; (tùy chọn) Discord webhook → Gửi thử
+
+### PHẦN 6 — Kiểm tra trọn vòng
+12. Trong máy ảo: mở Roblox, vào game → web hiện acc **🟢 xanh** + máy hiện RAM/CPU/GPU
+13. Tắt hẳn app Roblox (hoặc để bị kick) → ~20–30 giây: web **🔴 đỏ** → **🟡 vàng** (tự mở lại game) → **🟢 xanh** ✅
+
+### PHẦN 7 — Dùng hằng ngày
+- Nằm xem web từ điện thoại thật: bấm **Rejoin** từng acc hoặc **Rejoin tất cả**
+- Trong máy ảo, mọi việc qua menu: `python3 menu.py` (3=dừng, 4=xem log, 6=sửa acc, 9=chẩn đoán rớt, 10=xem RAM/CPU/GPU)
+- **1 máy ảo = 1 acc**; thêm acc → tạo máy ảo mới, cài lại Phần 2–4 (tên máy khác nhau), cùng trỏ 1 web
+- Quên mật khẩu web: Render restart làm database reset → web về admin/admin → vào đặt lại
+
+---
+
 ## 0. Hiểu tool trước khi làm (đọc 2 phút)
 
 Tool gồm **2 phần**, chạy ở 2 nơi khác nhau:
@@ -140,6 +192,30 @@ python3 agent.py --config config.json
 ```
 
 Nếu thấy nó in heartbeat mỗi ~10 giây là OK. **Cũng đừng tắt tab này.**
+
+### Bước 5b — MENU điều khiển trong Termux (khuyên dùng — dễ nhất)
+
+Thay vì sửa config bằng nano và gõ lệnh tay, tool có sẵn **menu tiếng Việt**:
+
+```bash
+cd ~/rejoin-agent
+python3 menu.py
+```
+
+Menu cho chọn bằng số:
+
+| Chọn | Làm gì |
+|---|---|
+| **1** | Chạy agent ngay (Ctrl+C để dừng) |
+| **2** | Chạy agent **nền** — tắt Termux vẫn chạy, tự giữ wake-lock |
+| **3** | Dừng agent nền |
+| **4** | Xem log agent nền |
+| **5** | **Tạo config mới** — hỏi từng bước, Enter = dùng mặc định |
+| **6** | Sửa config: đổi link web, tên máy, thêm/sửa/xoá acc, đổi place_id |
+| **7** | Xem config hiện tại |
+| **8 / 9 / 10** | Kiểm tra máy / chẩn đoán rớt / xem RAM-CPU-GPU |
+
+Mặc định trong menu đã trỏ sẵn web Render (`https://rejoin-manager.onrender.com`) — khi tạo config chỉ cần điền place_id của game là chạy được.
 
 ### Bước 6 — Kiểm tra trên dashboard
 
