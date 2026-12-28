@@ -288,12 +288,34 @@ async function toggleAuto(id, next) {
   }
 }
 
+/* ------------------------------------------------------------ SO DEM CUON (GSAP-style, vanilla 0KB) */
+/* Dem tu gia tri cu den gia tri moi trong 0.45s — chi chay khi SO DOI,
+   khong co loop nao chay nen -> khong lag */
+const _counters = new WeakMap();
+function setCount(el, target) {
+  const from = _counters.get(el) ?? 0;
+  if (from === target) { el.textContent = target; return; }
+  if (from > target || (from === 0 && target < 20)) { el.textContent = target; _counters.set(el, target); return; }
+  if (el._raf) cancelAnimationFrame(el._raf);
+  const t0 = performance.now();
+  const dur = 450;
+  const tick = (t) => {
+    const p = Math.min(1, (t - t0) / dur);
+    const eased = 1 - Math.pow(1 - p, 3);           // cubic out (easing GSAP hay dung)
+    el.textContent = Math.round(from + (target - from) * eased);
+    if (p < 1) el._raf = requestAnimationFrame(tick);
+    else _counters.set(el, target);
+  };
+  el._raf = requestAnimationFrame(tick);
+  _counters.set(el, target);
+}
+
 function renderStats(s) {
-  $("#stTotal").textContent = s.total || 0;
-  $("#stOnline").textContent = s.online || 0;
-  $("#stOffline").textContent = s.offline || 0;
-  $("#stRejoining").textContent = s.rejoining || 0;
-  $("#stToday").textContent = s.rejoin_today || 0;
+  setCount($("#stTotal"), s.total || 0);
+  setCount($("#stOnline"), s.online || 0);
+  setCount($("#stOffline"), s.offline || 0);
+  setCount($("#stRejoining"), s.rejoining || 0);
+  setCount($("#stToday"), s.rejoin_today || 0);
 }
 
 /* ------------------------------------------------------------ bang */
