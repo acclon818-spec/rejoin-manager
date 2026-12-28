@@ -1,114 +1,86 @@
-# LỆNH TỪNG CÁI MỘT — REJOIN MANAGER
+# LỆNH TỪNG CÁI MỘT — REJOIN MANAGER (bản gọn — có setup tự động)
 
-> ⚠️ **CÁCH DÙNG FILE NÀY:** mỗi mục dưới đây là **MỘT LỆNH** — gõ (hoặc copy) **từng lệnh một** vào Termux rồi bấm Enter, **đợi lệnh trước chạy xong** rồi mới gõ lệnh sau. Đừng dán cả cụ!
+> ⚠️ **CÁCH DÙNG FILE NÀY:** mỗi mục là **MỘT LỆNH** — gõ (hoặc copy) **từng lệnh một** vào Termux, bấm Enter, **đợi chạy xong** rồi mới gõ lệnh sau. Đừng dán cả cụ!
 
 ---
 
-# PHẦN 1 — CÀI ĐẶT LẦN ĐẦU (làm 1 lần duy nhất)
+# PHẦN 1 — CÀI ĐẶT: CHỈ 3 LỆNH
 
-## Chuẩn bị trước (làm trên web, không phải Termux)
+## Chuẩn bị trước (không phải Termux)
 
-**Việc 0.** Mở repo GitHub thành công khai để máy ảo tải file được:
+**Việc 0.** Mở repo GitHub thành Public (để máy ảo tải file được):
 - Chrome → `github.com/acclon818-spec/rejoin-manager` → đăng nhập
-- **Settings** → kéo xuống khu **Danger Zone** → **Change repository visibility** → chọn **Public** → gõ tên repo xác nhận
+- **Settings** → kéo xuống **Danger Zone** → **Change repository visibility** → **Public** → gõ tên repo xác nhận
 
-**Việc 0b.** Cài 2 app trong máy ảo cloud (qua Play Store trong máy ảo):
-- **Roblox** → đăng nhập acc muốn treo
-- **Termux** → KHÔNG phải bản Play Store! tải APK arm64-v8a tại `github.com/termux/termux-app/releases/latest`
+**Việc 0b.** Cài 2 app trong máy ảo cloud:
+- **Roblox** (Play Store trong máy ảo) → đăng nhập acc muốn treo
+- **Termux** — tải APK **arm64-v8a** tại `github.com/termux/termux-app/releases/latest` (KHÔNG dùng bản Play Store)
 
-## Bắt đầu gõ lệnh (mở app Termux trong máy ảo)
+## 3 lệnh cài (mở app Termux trong máy ảo)
 
-**Lệnh 1** — cập nhật danh sách gói (đợi 1–2 phút):
-```
-pkg update -y
-```
-
-**Lệnh 2** — cài Python và wget:
+**Lệnh 1** — cài python + wget (đợi 1–2 phút):
 ```
 pkg install python wget -y
 ```
 
-**Lệnh 3** — xin quyền đọc bộ nhớ (máy hỏi thì bấm **Cho phép**):
+**Lệnh 2** — tải bộ cài tự động:
 ```
-termux-setup-storage
-```
-
-**Lệnh 4** — tạo thư mục chứa tool:
-```
-mkdir -p ~/rejoin-agent
+wget -O ~/setup.sh https://raw.githubusercontent.com/acclon818-spec/rejoin-manager/main/setup.sh
 ```
 
-**Lệnh 5** — đi vào thư mục đó:
+**Lệnh 3** — chạy bộ cài (tự làm phần còn lại: tải tool, tạo lệnh tắt):
 ```
-cd ~/rejoin-agent
-```
-
-**Lệnh 6** — tải file agent (bộ não canh game):
-```
-wget https://raw.githubusercontent.com/acclon818-spec/rejoin-manager/main/agent.py
+sh ~/setup.sh
 ```
 
-**Lệnh 7** — tải file menu (menu điều khiển):
-```
-wget https://raw.githubusercontent.com/acclon818-spec/rejoin-manager/main/menu.py
-```
+Bộ cài tự hỏi "Mo menu ngay bay gio?" → bấm **Enter** là vào menu luôn!
 
-**Lệnh 8** — kiểm tra 2 file đã về chưa:
-```
-ls
-```
-→ Phải thấy **agent.py** và **menu.py** hiện ra. Có = xong phần cài!
+> 💡 Sau này muốn **cập nhật tool bản mới**: chỉ cần chạy lại Lệnh 3 (`sh ~/setup.sh`).
 
 ---
 
-# PHẦN 2 — CHẠY TOOL (lần đầu và mọi lần sau)
+# PHẦN 2 — TRONG MENU (bấm số + Enter)
 
-**Lệnh 9** — vào thư mục tool:
+Nếu chưa vào menu:
 ```
-cd ~/rejoin-agent
+rejoin
 ```
+*(hoặc: `cd ~/rejoin-agent` rồi `python3 menu.py` — nếu gõ `rejoin` báo không có lệnh, mở lại Termux 1 lần là được)*
 
-**Lệnh 10** — mở menu:
-```
-python3 menu.py
-```
+**Lần đầu — tạo config:**
+- Bấm **5** → hỏi gì **Enter** nấy (link web đã trỏ sẵn Render)
+- Chỉ điền 2 chỗ: **Ten acc** (vd `acc1`) và **place_id** (số trong URL game: `roblox.com/games/1099835739059298961/...`)
+- Hỏi thêm acc nữa? → `n` → hỏi Lưu? → **Enter**
 
-**Trong menu (bấm số rồi Enter):**
-- Bấm **5** → tạo config:
-  - Hỏi link web → bấm **Enter** (đã trỏ sẵn)
-  - Hỏi tên máy → bấm **Enter**
-  - Hỏi các câu sau → **Enter** hết cho tới câu tên acc
-  - Hỏi **Ten acc** → gõ tên acc, ví dụ: `acc1`
-  - Hỏi **place_id** → dán số game, ví dụ: `1099835739059298961`
-  - Hỏi thêm acc nữa? → gõ `n`
-  - Hỏi Lưu? → bấm **Enter** (đồng ý)
-- Bấm **2** → agent chạy nền → hiện `✓ Agent chay nen (PID ...)`
+**Chạy tool:**
+- Bấm **2** → hiện `✓ Agent chay nen (PID ...)` → XONG!
 
-**Lấy place_id ở đâu:** Chrome → roblox.com → vào trang game muốn treo → nhìn URL:
-`roblox.com/games/1099835739059298961/Ten-Game` → dãy số vàng đó là place_id.
+Đóng Termux, tắt điện thoại thoải mái — máy ảo tự canh game 24/24.
 
 ---
 
-# PHẦN 3 — TRÊN WEB (điện thoại thật, không phải Termux)
+# PHẦN 3 — TRÊN WEB (điện thoại thật)
 
 **Việc 1.** Chrome → `https://rejoin-manager.onrender.com`
 **Việc 2.** Đăng nhập `admin` / `admin`
-**Việc 3.** Cuộn xuống khu **Tài khoản đăng nhập web** → bấm **Đổi mật khẩu** → đặt mật khẩu mới (nhớ rõ!)
-**Việc 4.** Khu **Tự động rejoin**: công tắc BẬT (xanh) → bấm **Lưu**
-**Việc 5.** (Tùy chọn) Discord: bật công tắc → dán webhook → **Gửi thử** → có tin → **Lưu**
-
-Xong! Giờ acc hiện lên web, máy ảo tự canh 24/24.
+**Việc 3.** Cuộn xuống **Tài khoản đăng nhập web** → **Đổi mật khẩu**
+**Việc 4.** **Tự động rejoin: BẬT** → **Lưu**
+**Việc 5.** (Tùy chọn) Discord: bật công tắc → dán webhook → **Gửi thử** → **Lưu**
 
 ---
 
-# PHẦN 4 — LỆNH HAY DÙNG (mỗi cái 1 lệnh)
+# PHẦN 4 — DÙNG HẰNG NGÀY
 
-**Mở menu** (dùng cái này 99% thời gian):
-```
-python3 menu.py
-```
+| Khi | Gõ gì / làm gì |
+|---|---|
+| Mở menu tool | `rejoin` (trong Termux máy ảo) |
+| Xem acc trên web | Chrome → link Render |
+| Acc 🔴 trên web | Đợi 1 phút → vẫn đỏ: bấm ⟳ Rejoin trên web |
 
-Trong menu:
+---
+
+# PHẦN 5 — BẢNG MENU (để đối chiếu)
+
 | Bấm | Chức năng |
 |---|---|
 | 1 | Chạy agent trực tiếp (thấy log, Ctrl+C dừng) |
@@ -121,15 +93,18 @@ Trong menu:
 | 8 | Kiểm tra máy |
 | 9 | Chẩn đoán rớt/kick |
 | 10 | Xem RAM/CPU/GPU |
+| 0 | Thoát |
 
-**Các lệnh gõ tay riêng lẻ (khi cần, không mở menu):**
+---
+
+# PHẦN 6 — LỆNH GÕ TAY RIÊNG LẺ (khi cần)
 
 Chạy agent trực tiếp:
 ```
 python3 agent.py --config config.json
 ```
 
-Chẩn đoán acc rớt/kick (đọc UDP, kết luận trạng thái):
+Chẩn đoán acc rớt/kick:
 ```
 python3 agent.py --diagnose
 ```
@@ -144,49 +119,51 @@ Kiểm tra quyền đọc máy:
 python3 agent.py --check
 ```
 
-Chạy 1 nhịp heartbeat rồi thoát (test nhanh):
+Chạy 1 nhịp rồi thoát (test nhanh):
 ```
 python3 agent.py --once
 ```
 
-Xem log liên tục (thoát: giữ Ctrl rồi bấm C):
+Xem log liên tục (thoát: Ctrl+C):
 ```
 tail -f ~/rejoin-agent/agent.log
 ```
 
-Dừng agent đang chạy (cách 2 nếu không vào menu được):
+Dừng agent (cách 2 nếu không vào menu được):
 ```
 pkill -f agent.py
 ```
 
+Cập nhật tool bản mới:
+```
+sh ~/setup.sh
+```
+
 ---
 
-# PHẦN 5 — CÁC TÌNH HUỐNG THƯỜNG GẶP
+# PHẦN 7 — TÌNH HUỐNG THƯỜNG GẶP
 
 **Đổi game treo:**
-1. `python3 menu.py` → bấm **6** → Enter qua các câu
-2. Ở menu tài khoản: gõ `s` → chọn acc → dán place_id mới → gõ `0`
-3. Hỏi lưu? → Enter
-4. Bấm **3** (dừng) → bấm **2** (chạy lại)
-5. Trên web: nút **Sửa** ở dòng acc đó → đổi Place ID → Lưu
+1. `rejoin` → bấm **6** → Enter qua hết
+2. Gõ `s` → chọn acc → dán place_id mới → gõ `0` → Enter (lưu)
+3. Bấm **3** rồi bấm **2**
+4. Web: **Sửa** dòng acc đó → đổi Place ID → Lưu
 
-**Thêm acc mới** = máy ảo MỚI (1 máy ảo = 1 acc):
-1. Tạo máy ảo thứ 2 trên Redfinger/VMOS
-2. Làm lại Phần 1 (Lệnh 1→8)
-3. `python3 menu.py` → 5 → lúc hỏi tên máy đặt KHÁC, ví dụ `may-ao-02` → điền acc mới → bấm **2**
-4. Trên web: **+ Thêm tài khoản** → điền acc mới + Thiết bị: `may-ao-02`
+**Thêm acc mới** (= máy ảo MỚI, 1 máy ảo = 1 acc):
+1. Tạo máy ảo thứ 2 → cài Roblox + đăng nhập acc mới
+2. Làm lại 3 lệnh ở Phần 1
+3. `rejoin` → bấm **5** → tên máy đặt KHÁC (vd `may-ao-02`) → điền acc mới → bấm **2**
+4. Web: **+ Thêm tài khoản** → Thiết bị: `may-ao-02`
 
 **Máy ảo hiện "mất kết nối" trên web:**
-1. Mở máy ảo → mở Termux → `python3 menu.py`
-2. Nhìn dòng "Agent:" dưới menu — nếu "khong chay" → bấm **2**
-3. Đang chạy mà vẫn mất → bấm **4** xem log → chụp gửi tôi
+1. Mở máy ảo → Termux → `rejoin`
+2. Nhìn dòng "Agent:" dưới menu — "khong chay" → bấm **2**
+3. Vẫn không được → bấm **4** xem log → chụp gửi tôi
 
-**Nghi bị kick mà không tự rejoin:**
-1. `python3 menu.py` → bấm **9** → đọc dòng UDP
-2. UDP thấp (<3) mà kết luận `in_game` → bấm **6** → đổi udp_threshold thành `3` → **3** → **2**
+**Nghi kick mà không tự rejoin:**
+1. `rejoin` → bấm **9** → đọc dòng UDP
+2. UDP < 3 mà kết luận `in_game` → bấm **6** → đổi udp_threshold thành `3` → **3** → **2**
 
-**Quên mật khẩu web:**
-1. Đợi/kích cho Render restart → web về admin/admin
-2. Đăng nhập admin/admin → đặt lại mật khẩu → nhập lại webhook Discord
+**Quên mật khẩu web:** đợi Render restart → web về admin/admin → đăng nhập → đặt lại mật khẩu + webhook
 
-**Máy ảo restart (hiếm):** mở Termux → `python3 menu.py` → bấm **2**. Hết.
+**Máy ảo restart (hiếm):** mở Termux → `rejoin` → bấm **2**
