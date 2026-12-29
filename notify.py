@@ -130,9 +130,38 @@ _VN = str.maketrans(_VN_MAP)
 
 
 def ascii_only(text: str) -> str:
-    """Bo dau tieng Viet + chuyen thanh chu in (font 5x7 chi co chu in)."""
+    """(legacy) Bo dau tieng Viet + chuyen thanh chu in."""
     text = (text or "").translate(_VN).upper()
     return "".join(c if c in _FONT else "?" for c in text)
+
+
+# ============================================================ DAU TIENG VIET tren anh
+# Ghep dau bang NFD: 'ề' -> 'E' + ^ (U+0302) + ` (U+0300)
+# Khung ky tu cao 12 hang: dau ngoai (0-1) | dau trong (2-3) | chu (4-10) | duoi (11)
+import unicodedata as _ud
+
+_MARKS = {
+    # ten: (cac hang bitmap 5 bit, y-offset, ghi de)
+    "\u0300": ([0x08, 0x04], 1, False),   # huyen `   (vuong \)
+    "\u0301": ([0x04, 0x08], 1, False),   # sac ´     (cheo /)
+    "\u0309": ([0x0C, 0x04], 1, False),   # hoi ?     (moc)
+    "\u0303": ([0x0A, 0x15], 1, False),   # nga ~     (song)
+    "\u0302": ([0x04, 0x0A], 2, False),   # mu ^      (â ê ô)
+    "\u0306": ([0x0E, 0x11], 2, False),   # breve (   (ă)
+    "\u031b": ([0x02, 0x01], 3, True),    # moc o/ư   (canh giua, phai chu)
+    "\u0323": ([0x04], 11, False),        # nang .    (duoi chu)
+}
+_CELL_H = 12   # chieu cao khung ky tu tren anh
+_BASE_Y = 4    # chu bat dau tu hang 4
+
+# Đ / đ : D them gach ngang giua
+_FONT["\u0110"] = [0x1E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x1E]
+_FONT["\u0111"] = _FONT["\u0110"]
+
+
+def _card_prepare(text: str) -> str:
+    """Chuan bi chu de ve: in hoa + NFD (tach dau ra thanh ky tu rieng)."""
+    return _ud.normalize("NFD", (text or "")).upper()
 
 
 # ============================================================ PNG
@@ -179,22 +208,33 @@ class Canvas:
         self.rect(x, y, w, 1, color)
 
     def text(self, x: int, y: int, msg: str, color=(230, 237, 243), scale: int = 1) -> int:
-        """Ve chu bang font 5x7. Tra ve toa do x ke tiep."""
+        """Ve chu font 5x7 HO TRO DAU TIENG VIET (ghep dau NFD). Tra ve x ke tiep."""
+        msg = _card_prepare(msg)
         cx = x
+        last_cx = x   # vi tri ky tu truoc -> dau ghep vao day
         for ch in msg:
+            mark = _MARKS.get(ch)
+            if mark is not None:
+                rows, yoff, _over = mark
+                mx = last_cx + (4 * scale if ch == "\u031b" else 0)  # moc o/ư ve canh phai
+                for row, bits in enumerate(rows):
+                    for col in range(5):
+                        if bits & (1 << (4 - col)):
+                            self.rect(mx + col * scale, y + (yoff + row) * scale, scale, scale, color)
+                continue  # dau khong chiem cho ngang
             glyph = _FONT.get(ch) or _FONT.get(ch.upper())
             if glyph is None:
-                cx += 6 * scale
-                continue
+                glyph = _FONT["?"]
             for row, bits in enumerate(glyph):
                 for col in range(5):
                     if bits & (1 << (4 - col)):
-                        self.rect(cx + col * scale, y + row * scale, scale, scale, color)
+                        self.rect(cx + col * scale, y + (_BASE_Y + row) * scale, scale, scale, color)
+            last_cx = cx
             cx += 6 * scale
         return cx
 
     def text_width(self, msg: str, scale: int = 1) -> int:
-        return len(msg) * 6 * scale
+        return len(_card_prepare(msg)) * 6 * scale
 
     def to_png(self) -> bytes:
         return encode_png(self.w, self.h, bytes(self.px))
@@ -212,15 +252,15 @@ def render_card(title: str, subtitle: str = "", rows: Iterable[tuple[str, str]] 
     body_scale = 1
 
     height = pad                       # tran
-    height += 7 * title_scale + 8      # tieu de
+    height += _CELL_H * title_scale + 8      # tieu de
     if subtitle:
-        height += 11
+        height += 14
     if rows:
         height += 8
-        height += len(rows) * 14
+        height += len(rows) * 17
     height += 10
     if footer:
-        height += 11
+        height += 14
     height += pad
 
     bg = (17, 24, 35)
@@ -236,32 +276,32 @@ def render_card(title: str, subtitle: str = "", rows: Iterable[tuple[str, str]] 
 
     y = pad
     # tieu de
-    c.text(pad + 10, y, ascii_only(title).upper(), (230, 237, 243), title_scale)
-    y += 7 * title_scale + 8
+    c.text(pad + 10, y, title, (230, 237, 243), title_scale)
+    y += _CELL_H * title_scale + 8
 
     if subtitle:
-        c.text(pad + 10, y, ascii_only(subtitle), (160, 178, 196), body_scale)
-        y += 11
+        c.text(pad + 10, y, subtitle, (160, 178, 196), body_scale)
+        y += 14
 
     if rows:
         y += 4
         c.hline(pad + 10, y, width - pad * 2 - 20, (31, 44, 58))
         y += 6
         for label, value in rows:
-            lab = ascii_only(label)
-            val = ascii_only(value)
+            lab = label
+            val = value
             c.text(pad + 10, y, lab, (125, 143, 163), body_scale)
             vx = width - pad - 10 - c.text_width(val, body_scale)
             if vx < pad + 10 + c.text_width(lab, body_scale) + 12:
                 vx = pad + 10 + c.text_width(lab, body_scale) + 12
             c.text(vx, y, val, (230, 237, 243), body_scale)
-            y += 14
+            y += 17
 
     if footer:
         y += 4
         c.hline(pad + 10, y, width - pad * 2 - 20, (31, 44, 58))
         y += 6
-        c.text(pad + 10, y, ascii_only(footer), (95, 114, 133), body_scale)
+        c.text(pad + 10, y, footer, (95, 114, 133), body_scale)
 
     return c.to_png()
 
@@ -346,7 +386,7 @@ def send_test(webhook: str) -> tuple[bool, str]:
     return send(
         webhook,
         "online",
-        "Rejoin Manager da ket noi",
-        "Thong bao hinh anh da san sang",
-        [("Trang thai", "Hoat dong"), ("Loai", "Thu nghiem"), ("Anh", "Co the trang thai")],
+        "Rejoin Manager đã kết nối",
+        "Thông báo hình ảnh đã sẵn sàng",
+        [("Trạng thái", "Hoạt động"), ("Loại", "Thử nghiệm"), ("Ảnh", "Có thể đính kèm")],
     )
