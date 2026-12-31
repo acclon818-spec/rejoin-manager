@@ -598,11 +598,17 @@ class Agent:
         return rc, out
 
     def execute(self, actions: list[dict]) -> None:
-        # don app nen truoc khi mo game (neu bat) — chi lam 1 lan / 2 phut
-        if actions and self.clean_before_rejoin and time.time() - self._last_clean > 120:
+        # don app nen truoc khi mo game (neu bat) — chi lam 1 lan / 2 phut,
+        # CHAY KHI CO LENH REJOIN (khong chay voi lenh chup anh)
+        if any(a.get("username") for a in actions) and self.clean_before_rejoin \
+                and time.time() - self._last_clean > 120:
             self.clean_background()
             time.sleep(1.0)  # cho he thong giai phong RAM xong
         for act in actions:
+            if act.get("shot"):
+                # server xin anh man hinh ngay (thong bao qua tai / mat anh)
+                self._shot_request()
+                continue
             who = act.get("username")
             acc = next((a for a in self.accounts
                         if (a.get("username") or "").strip() == who), None) or {}
@@ -853,6 +859,18 @@ class Agent:
         self._shot_taken = True
         png = self.capture_screenshot()
         if png:
+            self.upload_screenshot(png)
+
+    def _shot_request(self) -> None:
+        """Server xin anh man hinh NGAY (khong cho delay) — de dinh kem
+        vao thong bao Discord (vi du: thiet bi qua tai)."""
+        # da co lich chup cho su kien khac -> de lich do tu chup (dung delay)
+        if self._shot_due is not None and not self._shot_taken:
+            print(f"[{_clock()}] da co lich chup man hinh — bo qua yeu cau moi")
+            return
+        png = self.capture_screenshot()
+        if png:
+            print(f"[{_clock()}] chup man hinh theo yeu cau web ({len(png)//1024} KB)")
             self.upload_screenshot(png)
 
     def _maybe_shot(self, now: float) -> None:

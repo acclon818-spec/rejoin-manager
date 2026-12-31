@@ -68,6 +68,10 @@ _SCREENSHOTS: dict[str, tuple[float, bytes]] = {}
 _NOTIFY_LAST: dict[str, float] = {}
 _NOTIFY_LOCK = threading.Lock()
 MAX_SCREENSHOT = 3 * 1024 * 1024
+# tin thong bao DANG DOI anh man hinh (device -> danh sach tin) + luc da yeu cau agent chup
+_PENDING_SHOTS: dict[str, list] = {}
+_SHOT_REQ: dict[str, float] = {}
+_SHOT_WAIT_MAX = 30.0  # doi anh toi da 30s, qua han gui tin khong anh
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -168,9 +172,42 @@ def get_settings() -> dict:
 
 
 # ============================================================ THONG BAO
+def _send_discord(webhook: str, event: str, title: str, subtitle: str,
+                  rows: list, screenshot: bytes | None) -> None:
+    """Gui 1 tin Discord trong thread rieng."""
+    def _run():
+        try:
+            ok, detail = _notify.send(webhook, event, title, subtitle, rows, screenshot)
+            if not ok:
+                print(f"[notify] that bai ({event}): {detail}")
+        except Exception as e:
+            print(f"[notify] loi: {e}")
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def _flush_pending(device: str, screenshot: bytes | None) -> None:
+    """Gui cac tin dang doi anh cua 1 thiet bi (co anh hoac khong)."""
+    if _notify is None:
+        return
+    with _NOTIFY_LOCK:
+        pend = _PENDING_SHOTS.pop(device, [])
+        _SHOT_REQ.pop(device, None)
+    if not pend:
+        return
+    webhook = (get_settings().get("discord_webhook") or "").strip()
+    if not webhook:
+        return
+    for p in pend:
+        _send_discord(webhook, p["event"], p["title"], p["subtitle"], p["rows"], screenshot)
+
+
 def fire_notify(event: str, title: str, subtitle: str = "", rows=None,
                 subject: str = "", device: str = "") -> None:
-    """Gui thong bao Discord trong luong rieng, khong chan request."""
+    """Gui thong bao Discord trong luong rieng, khong chan request.
+
+    Neu thiet bi CHUA CO anh man hinh moi -> tam ngung tin, xin agent
+    chup gui ngay, den anh thi gui kem anh trong game (toi da 30s).
+    """
     if _notify is None:
         return
     st = get_settings()
@@ -194,16 +231,17 @@ def fire_notify(event: str, title: str, subtitle: str = "", rows=None,
 
     screenshot = shot[1] if shot and (now - shot[0]) < 300 else None
 
-    def _send():
-        try:
-            ok, detail = _notify.send(webhook, event, title, subtitle,
-                                      list(rows or ()), screenshot)
-            if not ok:
-                print(f"[notify] that bai ({event}): {detail}")
-        except Exception as e:
-            print(f"[notify] loi: {e}")
+    if screenshot is None and device:
+        # xin agent chup man hinh ngay + nap tin lai den khi anh ve
+        with _NOTIFY_LOCK:
+            _PENDING_SHOTS.setdefault(device, []).append({
+                "event": event, "title": title, "subtitle": subtitle,
+                "rows": list(rows or ()), "ts": now,
+            })
+            _SHOT_REQ[device] = now
+        return
 
-    threading.Thread(target=_send, daemon=True).start()
+    _send_discord(webhook, event, title, subtitle, list(rows or ()), screenshot)
 
 
 # ============================================================ TIEN ICH
@@ -381,6 +419,22 @@ def ensure_default_user() -> None:
         print("[tai khoan] chua co tai khoan nao -> mo web se hien manh 'TAO TAI KHOAN DAU TIEN'")
         print("            Nguoi tao dau tien la chu web. Dat REJOIN_SETUP_CODE de khoa manh nay.")
         print("            Muon tk khong bi mat khi Render restart: dat REJOIN_ADMIN_USER + REJOIN_ADMIN_PASS")
+
+
+def _pending_flusher() -> None:
+    """Thread nen: moi 5s_gui tin doi anh qua han (khong anh) — phong
+    truong hop thiet bi khong con heartbeat nua."""
+    while True:
+        time.sleep(5)
+        try:
+            now = time.time()
+            with _NOTIFY_LOCK:
+                stale = [d for d, lst in _PENDING_SHOTS.items()
+                         if lst and now - lst[0]["ts"] > _SHOT_WAIT_MAX]
+            for d in stale:
+                _flush_pending(d, None)
+        except Exception:
+            pass
 
 
 ROUTES: list[tuple[str, str, callable]] = []
@@ -1011,6 +1065,20 @@ def api_agent_heartbeat(h: Handler, params, qs):
             subject=r["username"], device=r["device"] or "",
         )
 
+    # ---------------------------------------- yeu cau agent chup man hinh
+    # truoc het: tin doi anh qua 30s ma chua co anh -> gui luon khong anh
+    with _NOTIFY_LOCK:
+        stale = [d for d, lst in _PENDING_SHOTS.items()
+                 if lst and now - lst[0]["ts"] > _SHOT_WAIT_MAX]
+    for d in stale:
+        _flush_pending(d, None)
+    # tin thong bao dang doi anh -> bao agent chup gui ngay
+    with _NOTIFY_LOCK:
+        req = _SHOT_REQ.get(device)
+        has_pending = bool(_PENDING_SHOTS.get(device))
+    if req and has_pending and (now - req) < (_SHOT_WAIT_MAX + 10):
+        actions.append({"shot": True})
+
     h._json({"ok": True, "actions": actions, "server_time": now})
 
 
@@ -1045,6 +1113,8 @@ def api_agent_screenshot(h: Handler, params, qs):
         return h._json({"error": "Anh phai la PNG"}, 400)
     with _NOTIFY_LOCK:
         _SCREENSHOTS[device] = (time.time(), raw)
+    # anh da ve -> gui ngay cac tin thong bao dang doi anh cua thiet bi nay
+    _flush_pending(device, raw)
     h._json({"ok": True, "size": len(raw)})
 
 
@@ -1052,6 +1122,7 @@ def api_agent_screenshot(h: Handler, params, qs):
 def main() -> None:
     init_db()
     ensure_default_user()
+    threading.Thread(target=_pending_flusher, daemon=True).start()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     print("=" * 56)
     print("  REJOIN MANAGER")

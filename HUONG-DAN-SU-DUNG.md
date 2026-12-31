@@ -256,6 +256,7 @@ Trên dashboard, khu **Cài đặt**:
 
 **8.3. Thời gian gửi ảnh:**
 - Khi acc bị disconnect, agent chờ **6–8 giây** (ngẫu nhiên trong khoảng) rồi mới chụp màn hình + gửi Discord — để game kịp load ra cảnh bị rớt/kick.
+- **MỌI thông báo Discord đều có ảnh màn hình thật trong game** (kể cả "Thiết bị quá tải"): nếu chưa có ảnh mới, server tự bảo agent chụp ngay rồi mới gửi tin (đợi tối đa 30s, quá hạn thì gửi tin không ảnh).
 - Muốn đổi: sửa trong `config.json` của agent:
   - `"screenshot_delay": "6-8"` — mặc định, ngẫu nhiên 6–8 giây
   - `"screenshot_delay": "3"` — cố định 3 giây
