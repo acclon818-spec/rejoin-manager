@@ -812,10 +812,10 @@ class Agent:
         self.shot_note = ""
         try:
             if self.mode == "adb":
-                cmd = ["adb"]
+                cmds = [["adb"]]
                 if self.serial:
-                    cmd += ["-s", self.serial]
-                cmd += ["exec-out", "screencap", "-p"]
+                    cmds[0] += ["-s", self.serial]
+                cmds[0] += ["exec-out", "screencap", "-p"]
             else:
                 # Termux khong co screencap trong PATH -> goi truc tiep /system/bin
                 import shutil
@@ -826,23 +826,34 @@ class Agent:
                     print(f"[!] {self.shot_note}")
                     self._shot_last_ok = False
                     return None
-                cmd = [sc, "-p"]
-            out = subprocess.run(cmd, capture_output=True, timeout=40)
-            data = out.stdout or b""
-            if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) <= 8 * 1024 * 1024:
-                self.shot_note = f"ok ({len(data)//1024} KB)"
-                self._shot_last_ok = True
-                return data
+                cmds = [[sc, "-p"]]
+                # Android CHAN app thuong chup man hinh — neu may co root (su)
+                # thi thu them lan thu 2 chay voi quyen root
+                if self._root_ok():
+                    cmds.append(["su", "-c", f"{sc} -p"])
+            data = b""
+            for i, cmd in enumerate(cmds):
+                out = subprocess.run(cmd, capture_output=True, timeout=40)
+                data = out.stdout or b""
+                if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) <= 8 * 1024 * 1024:
+                    self.shot_note = f"ok ({len(data)//1024} KB)"
+                    self._shot_last_ok = True
+                    return data
+                if len(cmds) > 1 and i == 0:
+                    print(f"[!] chup truc tiep bi chan -> thu lai voi quyen root (su)...")
             if not data:
                 err = (out.stderr or b"").decode(errors="replace").strip().splitlines()
                 self.shot_note = err[-1][:100] if err else "screencap tra ve rong"
                 print(f"[!] KHONG chup duoc man hinh: {self.shot_note}")
-                print("    -> Android CHAN chup man hinh khi may chua root va khong chay che do ADB.")
-                print("       Cach khac phuc: bat che do ADB trong config, hoac bat root cua may ao.")
+                if len(cmds) == 1 and self.mode != "adb":
+                    print("    -> Android CHAN chup man hinh khi may chua root va khong chay che do ADB.")
+                    print("       Cach khac phuc: BAT ROOT trong settings may ao (Redfinger/VMOS: Root = ON),")
+                    print("       hoac bat che do ADB trong config.")
+                self._shot_last_ok = False
             else:
                 self.shot_note = f"anh {len(data)//1024}KB (qua 8MB)"
                 print(f"[!] {self.shot_note}")
-            self._shot_last_ok = False
+                self._shot_last_ok = False
         except FileNotFoundError:
             self.shot_note = "khong co lenh screencap"
             print(f"[!] {self.shot_note}")
