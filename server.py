@@ -278,7 +278,7 @@ def match(pattern: str, path: str) -> dict | None:
 # ============================================================ ROUTER
 # ============================================================ XAC THUC DANG NHAP
 SESSION_COOKIE = "rejoin_session"
-SESSION_TTL = 30 * 24 * 3600   # luu dang nhap 30 ngay
+SESSION_TTL = 12 * 3600   # đăng nhập tối đa 12 GIỜ rồi hết hạn (không treo dài ngày)
 
 
 def _hash_pwd(password: str, salt: str) -> str:
@@ -344,6 +344,11 @@ def delete_session(token: str) -> None:
 
 
 def ensure_default_user() -> None:
+    # Xoá sạch session cũ mỗi lần khởi động -> mọi phiên đăng nhập "treo"
+    # từ phiên bản trước (cookie 30 ngày) đều hết hiệu lực ngay
+    conn().execute("DELETE FROM sessions")
+    conn().commit()
+
     n = conn().execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
 
     # Bien moi truong REJOIN_ADMIN_USER / REJOIN_ADMIN_PASS:
@@ -371,10 +376,11 @@ def ensure_default_user() -> None:
         return
 
     if n == 0:
-        create_user("admin", "admin")
-        print("[tai khoan] lan dau chay -> tao tai khoan mac dinh: admin / admin")
-        print("            Hay doi mat khau ngay trong web (Cai dat -> Tai khoan dang nhap)")
-        print("            Muon tk khong bi mat khi Render restart: dat bien REJOIN_ADMIN_USER + REJOIN_ADMIN_PASS")
+        # KHONG tu tao admin/admin nua — nguoi mo web dau tien phai TU TAO
+        # tai khoan (man hinh "Tao tai khoan dau tien" tren trang dang nhap)
+        print("[tai khoan] chua co tai khoan nao -> mo web se hien manh 'TAO TAI KHOAN DAU TIEN'")
+        print("            Nguoi tao dau tien la chu web. Dat REJOIN_SETUP_CODE de khoa manh nay.")
+        print("            Muon tk khong bi mat khi Render restart: dat REJOIN_ADMIN_USER + REJOIN_ADMIN_PASS")
 
 
 ROUTES: list[tuple[str, str, callable]] = []
@@ -470,7 +476,8 @@ class Handler(BaseHTTPRequestHandler):
             # ---------------- kiem tra dang nhap ----------------
             # mo cho moi nguoi: trang login, api login/logout/ping, api cua agent
             # con lai deu phai co session hop le
-            PUBLIC = ("/api/login", "/api/logout", "/api/ping")
+            PUBLIC = ("/api/login", "/api/logout", "/api/ping",
+                      "/api/auth/state", "/api/register")
             user = session_user(self._session_token())
 
             if path == "/":
@@ -528,10 +535,52 @@ def api_login(h: Handler, params, qs):
     password = b.get("password") or ""
     uid = verify_user(username, password)
     if uid is None:
+        time.sleep(0.8)  # chậm lại khi sai — khó dò mật khẩu
         return h._json({"error": "Sai tài khoản hoặc mật khẩu"}, 401)
     token = create_session(uid)
-    cookie = f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_TTL}"
+    # KHÔNG có Max-Age -> cookie chỉ sống trong phiên trình duyệt:
+    # đóng tab/trình duyệt là phải đăng nhập lại, không còn "tk treo"
+    cookie = f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax"
     h._json({"ok": True, "username": username}, headers={"Set-Cookie": cookie})
+
+
+@route("GET", "/api/auth/state")
+def api_auth_state(h: Handler, params, qs):
+    """Trạng thái đăng nhập — công khai, trang login dùng để chọn chế độ."""
+    n = conn().execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+    user = session_user(h._session_token())
+    h._json({
+        "ok": True,
+        "has_users": n > 0,
+        "need_code": bool(os.environ.get("REJOIN_SETUP_CODE", "").strip()),
+        "logged_in": user is not None,
+        "username": user,
+    })
+
+
+@route("POST", "/api/register")
+def api_register(h: Handler, params, qs):
+    """Tạo tài khoản ĐẦU TIÊN — chỉ mở khi chưa có tài khoản nào."""
+    n = conn().execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+    if n > 0:
+        return h._json({"error": "Đã có tài khoản rồi — hãy đăng nhập"}, 403)
+    b = h._body()  # chỉ đọc 1 lần — đọc lại sẽ treo stream
+    required_code = os.environ.get("REJOIN_SETUP_CODE", "").strip()
+    if required_code:
+        if (b.get("code") or "").strip() != required_code:
+            time.sleep(0.5)
+            return h._json({"error": "Mã thiết lập không đúng"}, 403)
+    password = b.get("password") or ""
+    if password != (b.get("password2") or ""):
+        return h._json({"error": "Mật khẩu nhập lại chưa khớp"}, 400)
+    ok, err = create_user(b.get("username") or "", password)
+    if not ok:
+        return h._json({"error": err}, 400)
+    uid = verify_user(b.get("username") or "", password)
+    token = create_session(uid)
+    cookie = f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax"
+    h._json({"ok": True, "username": (b.get("username") or "").strip()},
+            headers={"Set-Cookie": cookie})
 
 
 @route("POST", "/api/logout")
@@ -1007,8 +1056,12 @@ def main() -> None:
     print("=" * 56)
     print("  REJOIN MANAGER")
     print(f"  Dia chi   : http://{HOST}:{PORT}")
-    print(f"  Dang nhap : admin / admin (lan dau chay - hay doi mat khau)")
     print(f"  Database  : {DB_PATH}")
+    n_users = len(sqlite3.connect(str(DB_PATH)).execute("SELECT * FROM users").fetchall())
+    if n_users == 0:
+        print("  Tai khoan : CHUA CO -> mo web se hien manh TAO TAI KHOAN DAU TIEN")
+    else:
+        print(f"  Tai khoan : {n_users} tk trong DB (mo web = phai dang nhap)")
     print("=" * 56)
     try:
         httpd.serve_forever()

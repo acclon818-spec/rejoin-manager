@@ -49,7 +49,7 @@
     background: linear-gradient(90deg, #e9f1f8, #9fe8bd 60%, #7dd3fc);
     -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
   }
-  .sub { color: var(--muted); font-size: 12.5px; text-align: center; margin-bottom: 28px; }
+  .sub { color: var(--muted); font-size: 12.5px; text-align: center; margin-bottom: 28px; line-height: 1.6; }
   label { display: block; font-size: 12px; color: var(--muted); margin: 15px 0 7px; font-weight: 700; letter-spacing: .4px; }
   input {
     width: 100%; padding: 12px 14px; font-size: 14px; color: var(--text);
@@ -57,11 +57,6 @@
     outline: none; transition: border-color .15s, box-shadow .15s;
   }
   input:focus { border-color: rgba(34,197,94,.6); box-shadow: 0 0 0 3px rgba(34,197,94,.14); }
-  .remember {
-    display: flex; align-items: center; gap: 8px; margin-top: 14px;
-    font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none; font-weight: 600;
-  }
-  .remember input { width: 15px; height: 15px; accent-color: #22c55e; cursor: pointer; }
   button {
     width: 100%; margin-top: 24px; padding: 13px; font-size: 14px; font-weight: 800;
     letter-spacing: .5px; color: #04150a;
@@ -80,6 +75,12 @@
   }
   .note { margin-top: 24px; font-size: 11.5px; color: var(--muted); text-align: center; line-height: 1.6; }
   .note b { color: #9fe8bd; }
+  .hidden { display: none; }
+  .badge {
+    display: inline-block; margin-bottom: 10px; padding: 5px 14px; font-size: 10.5px; font-weight: 800;
+    letter-spacing: 1.2px; color: #04150a; background: linear-gradient(160deg, #7dd3fc, #34d874);
+    border-radius: 999px;
+  }
 </style>
 </head>
 <body>
@@ -88,66 +89,105 @@
 <div class="card">
   <div class="logo">⟳</div>
   <h1>REJOIN MANAGER</h1>
-  <div class="sub">Đăng nhập để quản lý tài khoản treo AFK</div>
+  <div id="sub" class="sub">Đang kiểm tra…</div>
+  <div id="badge" class="badge hidden">LẦN ĐẦU — TẠO TÀI KHOẢN CHỦ WEB</div>
 
   <form id="f">
     <label>TÀI KHOẢN</label>
     <input id="u" autocomplete="username" autofocus>
     <label>MẬT KHẨU</label>
-    <input id="p" type="password" autocomplete="current-password">
-    <label class="remember"><input type="checkbox" id="r"> Ghi nhớ tài khoản trên máy này</label>
+    <input id="p" type="password" autocomplete="new-password">
+    <div id="row2">
+      <label>NHẬP LẠI MẬT KHẨU</label>
+      <input id="p2" type="password" autocomplete="new-password">
+    </div>
+    <div id="rowcode" class="hidden">
+      <label>MÃ THIẾT LẬP (REJOIN_SETUP_CODE)</label>
+      <input id="code" autocomplete="off">
+    </div>
     <button type="submit" id="btn">ĐĂNG NHẬP</button>
     <div id="err" class="err"></div>
   </form>
 
-  <div class="note">Lần đầu chạy: <b>admin / admin</b><br>— hãy đổi mật khẩu ngay trong web (Cài đặt → Tài khoản đăng nhập)</div>
+  <div id="note" class="note"></div>
 </div>
 
 <script>
-const KEY = "rejoin_remember_user";
-const saved = localStorage.getItem(KEY);
-if (saved) {
-  document.getElementById("u").value = saved;
-  document.getElementById("r").checked = true;
-  document.getElementById("p").focus();
-}
-
-const f = document.getElementById("f");
 const err = document.getElementById("err");
 const btn = document.getElementById("btn");
+const sub = document.getElementById("sub");
+const badge = document.getElementById("badge");
+const note = document.getElementById("note");
+const row2 = document.getElementById("row2");
+const rowcode = document.getElementById("rowcode");
+let MODE = "login"; // do server tra ve
 
-f.addEventListener("submit", async (e) => {
+const NOTE_LOGIN = "Đăng nhập mỗi lần mở web — <b>đóng trình duyệt là tự thoát</b>, người khác cầm link cũng không vào được.";
+
+function showErr(msg) {
+  err.textContent = msg;
+  err.style.display = "block";
+}
+
+function setMode(m, needCode) {
+  MODE = m;
+  const reg = m === "register";
+  badge.classList.toggle("hidden", !reg);
+  row2.classList.toggle("hidden", !reg);
+  rowcode.classList.toggle("hidden", !(reg && needCode));
+  btn.textContent = reg ? "TẠO TÀI KHOẢN" : "ĐĂNG NHẬP";
+  sub.textContent = reg
+    ? "Người tạo tài khoản đầu tiên là chủ web —<br>tạo xong từ đó chỉ đăng nhập bằng tk này"
+    : "Đăng nhập để quản lý tài khoản treo AFK";
+  note.innerHTML = reg
+    ? "Chỉ hiện <b>một lần duy nhất</b>. Nếu máy khác vào trước ní thì tk đó thành chủ —<br>hãy đặt <b>REJOIN_SETUP_CODE</b> trên Render để khoá."
+    : NOTE_LOGIN;
+}
+
+(async () => {
+  try {
+    const res = await fetch("/api/auth/state");
+    const st = await res.json();
+    if (st.logged_in) { location.href = "/"; return; }
+    setMode(st.has_users ? "login" : "register", st.need_code);
+    document.getElementById("u").focus();
+  } catch (_) {
+    sub.textContent = "Không kết nối được server";
+  }
+})();
+
+document.getElementById("f").addEventListener("submit", async (e) => {
   e.preventDefault();
   err.style.display = "none";
   btn.disabled = true;
-  btn.textContent = "Đang kiểm tra…";
+  const reg = MODE === "register";
+  const body = {
+    username: document.getElementById("u").value.trim(),
+    password: document.getElementById("p").value,
+  };
+  if (reg) {
+    body.password2 = document.getElementById("p2").value;
+    const c = document.getElementById("code").value.trim();
+    if (c) body.code = c;
+  }
+  btn.textContent = reg ? "Đang tạo…" : "Đang kiểm tra…";
   try {
-    const res = await fetch("/api/login", {
+    const res = await fetch(reg ? "/api/register" : "/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: document.getElementById("u").value.trim(),
-        password: document.getElementById("p").value,
-      }),
+      body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
-      if (document.getElementById("r").checked) {
-        localStorage.setItem(KEY, document.getElementById("u").value.trim());
-      } else {
-        localStorage.removeItem(KEY);
-      }
       location.href = "/";
       return;
     }
-    err.textContent = data.error || "Đăng nhập thất bại";
-    err.style.display = "block";
+    showErr(data.error || (reg ? "Tạo tài khoản thất bại" : "Đăng nhập thất bại"));
   } catch (_) {
-    err.textContent = "Không kết nối được server";
-    err.style.display = "block";
+    showErr("Không kết nối được server");
   }
   btn.disabled = false;
-  btn.textContent = "ĐĂNG NHẬP";
+  btn.textContent = reg ? "TẠO TÀI KHOẢN" : "ĐĂNG NHẬP";
 });
 </script>
 </body>
