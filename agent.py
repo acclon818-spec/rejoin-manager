@@ -474,6 +474,8 @@ class Agent:
         self._shot_due: float | None = None
         self.last_local_rejoin = 0.0
         self.cooldown = _num(cfg.get("local_cooldown"), 60)
+        # theo doi viec vao game de TU DONG THU lai kieu link khac neu chua vao duoc
+        self._join_state: dict = {}
 
     # ---------------------------------------------------------- shell
     def shell(self, cmd: str, timeout: int = 15) -> str:
@@ -545,32 +547,97 @@ class Agent:
         return items
 
     # ---------------------------------------------------------- thuc thi
+    # ---------------------------------------------------------- mo game / rejoin
+    def _join_links(self, acc: dict) -> list:
+        """
+        Danh sach link de vao game, sap theo do tin cay:
+        0) roblox://navigation/play_from_website — dinh dang CHINH ROBLOX WEBSITE dung
+           khi bam Play tren dien thoai -> tin cay nhat de tu vao game
+        1) roblox://placeId=... — dinh dang cu
+        2) https://www.roblox.com/games/...?launchmode=play — moi App Links hoac trinh duyet
+        Neu acc co join_link rieng (private server) -> dung nguyen link do.
+        """
+        jl = (acc.get("join_link") or "").strip()
+        if jl:
+            return [jl]
+        place = (acc.get("place_id") or "").strip()
+        if not place:
+            return []
+        job = (acc.get("job_id") or "").strip()
+        job_q = f"&gameInstanceId={job}" if job else ""
+        return [
+            f"roblox://navigation/play_from_website?placeId={place}{job_q}",
+            f"roblox://placeId={place}{job_q}",
+            f"https://www.roblox.com/games/{place}?launchmode=play{job_q}",
+        ]
+
+    def _am_open(self, link: str) -> tuple[int, str]:
+        """Mo link voi ROBLOX xu ly truc tiep (neu biet package -> khong hoi chooser)."""
+        if self.mode == "adb":
+            out = adb(self.serial, "shell", "am", "start", "-a",
+                      "android.intent.action.VIEW", "-d", link, "com.roblox.client")
+            return (0 if "Error" not in out and "error" not in out else 1), out
+        rc, out = _run("am", "start", "-a", "android.intent.action.VIEW", "-d",
+                       link, "com.roblox.client")
+        if rc != 0:
+            # khong chi dinh duoc package -> thu cach thong thuong
+            rc, out = _run("am", "start", "-a", "android.intent.action.VIEW", "-d", link)
+        return rc, out
+
     def execute(self, actions: list[dict]) -> None:
         for act in actions:
             who = act.get("username")
-            link = act.get("deeplink") or act.get("url") or ""
-            # acc co "join_link" trong config -> uu tien mo link rieng do
             acc = next((a for a in self.accounts
-                        if (a.get("username") or "").strip() == who), None)
-            join_link = ((acc.get("join_link") or "").strip() if acc else "")
-            if join_link:
-                link = join_link
-            if not link:
+                        if (a.get("username") or "").strip() == who), None) or {}
+            join_link = (acc.get("join_link") or "").strip()
+            if not self.rejoin_game and not join_link:
+                # che do CHI MO APP Roblox
+                self.open_app_only()
+                print(f"[REJOIN] {who} -> chỉ mở app Roblox")
+                continue
+            links = self._join_links(acc)
+            if not links:
                 print(f"[!] {who}: thiếu Place ID, bỏ qua")
                 continue
-            try:
-                if not self.rejoin_game and not join_link:
-                    # che do CHI MO APP Roblox
-                    self.open_app_only()
-                    print(f"[REJOIN] {who} -> chỉ mở app Roblox")
-                elif self.mode == "adb":
-                    open_deeplink(self.serial, link)
-                    print(f"[REJOIN] {who} -> {link[:90]}")
-                else:
-                    self.open_local(link, act.get("url") or "")
-                    print(f"[REJOIN] {who} -> {link[:90]}")
-            except Exception as e:
-                print(f"[ERR] {who}: {e}")
+            # rejoin moi -> bat dau tu dinh dang tin cay nhat
+            self._join_state[who] = {"links": links, "idx": 0, "ts": time.time()}
+            self._open_for(who, links[0])
+
+    def _open_for(self, who: str, link: str) -> None:
+        try:
+            rc, out = self._am_open(link)
+            if rc != 0:
+                print(f"[!] {who}: am start báo lỗi ({rc}): {out[:140]}")
+            else:
+                print(f"[REJOIN] {who} -> {link[:100]}")
+        except Exception as e:
+            print(f"[ERR] {who}: {e}")
+
+    def _retry_joins(self, now: float, detected: str, state: str) -> None:
+        """
+        Neu vua rejoin ma sau ~40s acc VAN CHUA vao game -> thu dinh dang link ke tiep.
+        Vao game thanh cong (in_game/background) -> bo theo doi.
+        """
+        if not self._join_state:
+            return
+        if detected != "offline" and state not in ("kicked", "app_closed"):
+            # da vao game -> xong
+            if state in ("in_game", "background"):
+                self._join_state.clear()
+            return
+        for who, st in list(self._join_state.items()):
+            if now - st["ts"] < 40:
+                continue
+            if st["idx"] >= len(st["links"]) - 1:
+                print(f"[!] {who}: đã thử hết {len(st['links'])} kiểu link mà chưa vào game "
+                      f"— kiểm tra acc/game trên máy")
+                self._join_state.pop(who, None)
+                continue
+            st["idx"] += 1
+            st["ts"] = now
+            link = st["links"][st["idx"]]
+            print(f"[REJOIN] {who} chưa vào game -> thử kiểu link thứ {st['idx'] + 1}/{len(st['links'])}")
+            self._open_for(who, link)
 
     def open_app_only(self) -> None:
         """CHI mo app Roblox (khong deeplink vao game)."""
@@ -594,8 +661,7 @@ class Agent:
 
     def open_local(self, deeplink: str, url: str) -> None:
         """
-        Mo game tren chinh may dang chay agent.
-
+        Mo game tren chinh may dang chay agent (du phong, giu lai cho tuong thich).
         Android/Termux: webbrowser.open() vo dung (khong co browser trong PATH).
         Phai goi `am start` cua Android de mo app Roblox bang deeplink.
         May tinh (PC/Mac/Linux): van dung webbrowser mo trinh duyet.
@@ -765,6 +831,9 @@ class Agent:
             print(f"[ERR] {e}")
             if detected == "offline" and self.fallback:
                 self.local_rejoin()
+
+        # vua rejoin ma van chua vao game -> tu dong doi kieu link khac
+        self._retry_joins(now, detected, state)
 
     def run(self, once: bool = False) -> None:
         while True:
