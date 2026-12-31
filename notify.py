@@ -345,7 +345,7 @@ def post_webhook(webhook: str, payload: dict, files: list[tuple[str, bytes, str]
 
 def send(webhook: str, event: str, title: str, subtitle: str = "",
          rows: Iterable[tuple[str, str]] = (), screenshot: bytes | None = None,
-         username: str = "Rejoin Manager") -> tuple[bool, str]:
+         username: str = "Rejoin Manager", note: str = "") -> tuple[bool, str]:
     """Gui thong bao Discord kem the trang thai PNG."""
     color = COLORS.get(event, COLORS["info"])
     rgb = HEX.get(event, HEX["info"])
@@ -371,12 +371,16 @@ def send(webhook: str, event: str, title: str, subtitle: str = "",
     }
     if subtitle:
         embed["description"] = (subtitle or "")[:4096]
-    if rows:
-        embed["fields"] = [
-            {"name": (k or "-")[:256], "value": (v or "-")[:1024], "inline": True}
-            for k, v in list(rows)[:20]
-        ]
-
+    fields = [
+        {"name": (k or "-")[:256], "value": (v or "-")[:1024], "inline": True}
+        for k, v in list(rows)[:20]
+    ]
+    if not screenshot and note:
+        # khong co anh man hinh -> noi ro ly do ngay trong tin de tu chan doan
+        fields.append({"name": "Ảnh màn hình",
+                       "value": ("❌ " + note)[:1024], "inline": False})
+    if fields:
+        embed["fields"] = fields
     payload = {"username": username, "embeds": [embed]}
     return post_webhook(webhook, {"payload_json": payload}, files)
 

@@ -175,11 +175,12 @@ def get_settings() -> dict:
 
 # ============================================================ THONG BAO
 def _send_discord(webhook: str, event: str, title: str, subtitle: str,
-                  rows: list, screenshot: bytes | None) -> None:
+                  rows: list, screenshot: bytes | None, note: str = "") -> None:
     """Gui 1 tin Discord trong thread rieng."""
     def _run():
         try:
-            ok, detail = _notify.send(webhook, event, title, subtitle, rows, screenshot)
+            ok, detail = _notify.send(webhook, event, title, subtitle, rows, screenshot,
+                                      note=note)
             if not ok:
                 print(f"[notify] that bai ({event}): {detail}")
         except Exception as e:
@@ -187,7 +188,7 @@ def _send_discord(webhook: str, event: str, title: str, subtitle: str,
     threading.Thread(target=_run, daemon=True).start()
 
 
-def _flush_pending(device: str, screenshot: bytes | None) -> None:
+def _flush_pending(device: str, screenshot: bytes | None, note: str = "") -> None:
     """Gui cac tin dang doi anh cua 1 thiet bi (co anh hoac khong)."""
     if _notify is None:
         return
@@ -200,7 +201,8 @@ def _flush_pending(device: str, screenshot: bytes | None) -> None:
     if not webhook:
         return
     for p in pend:
-        _send_discord(webhook, p["event"], p["title"], p["subtitle"], p["rows"], screenshot)
+        _send_discord(webhook, p["event"], p["title"], p["subtitle"], p["rows"], screenshot,
+                      note=note)
 
 
 def fire_notify(event: str, title: str, subtitle: str = "", rows=None,
@@ -234,10 +236,12 @@ def fire_notify(event: str, title: str, subtitle: str = "", rows=None,
     screenshot = shot[1] if shot and (now - shot[0]) < 300 else None
 
     if screenshot is None and device:
-        # may da bao la KHONG chup duoc man hinh -> gui luon, khong giu tin
+        # may da bao la KHONG chup duoc man hinh -> gui luon kem ly do
         sup = _SHOT_SUPPORT.get(device)
         if sup is not None and not sup[0]:
-            _send_discord(webhook, event, title, subtitle, list(rows or ()), None)
+            ly_do = sup[1] or "may khong chup duoc man hinh"
+            _send_discord(webhook, event, title, subtitle, list(rows or ()), None,
+                          note=f"Máy không chụp được màn hình ({ly_do})")
             return
         # xin agent chup man hinh ngay + nap tin lai den khi anh ve
         with _NOTIFY_LOCK:
@@ -439,7 +443,9 @@ def _pending_flusher() -> None:
                 stale = [d for d, lst in _PENDING_SHOTS.items()
                          if lst and now - lst[0]["ts"] > _SHOT_WAIT_MAX]
             for d in stale:
-                _flush_pending(d, None)
+                _flush_pending(d, None,
+                               note="Agent không gửi ảnh về kịp (có thể agent cũ chưa cập nhật, "
+                                    "hoặc máy không chụp được màn hình — chạy menu 12 để test)")
         except Exception:
             pass
 
@@ -1079,7 +1085,10 @@ def api_agent_heartbeat(h: Handler, params, qs):
             _SHOT_SUPPORT[device] = (bool(body.get("shot_ok")),
                                      str(body.get("shot_note") or "")[:100])
     if body.get("shot_ok") is False and _PENDING_SHOTS.get(device):
-        _flush_pending(device, None)
+        with _NOTIFY_LOCK:
+            note = (_SHOT_SUPPORT.get(device) or (False, ""))[1]
+        _flush_pending(device, None,
+                       note=f"Máy không chụp được màn hình ({note or 'chưa rõ lý do'})")
 
     with _LOCK:
         for it in items:
@@ -1235,7 +1244,9 @@ def api_agent_heartbeat(h: Handler, params, qs):
         stale = [d for d, lst in _PENDING_SHOTS.items()
                  if lst and now - lst[0]["ts"] > _SHOT_WAIT_MAX]
     for d in stale:
-        _flush_pending(d, None)
+        _flush_pending(d, None,
+                       note="Agent không gửi ảnh về kịp (có thể agent cũ chưa cập nhật, "
+                            "hoặc máy không chụp được màn hình — chạy menu 12 để test)")
     # tin thong bao dang doi anh -> bao agent chup gui ngay
     with _NOTIFY_LOCK:
         req = _SHOT_REQ.get(device)
