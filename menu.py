@@ -314,7 +314,7 @@ def wizard_create() -> None:
         cfg["mode"] = "local"
         cfg.pop("adb_serial", None)
 
-    cfg["interval"] = ask_int("Giây giữa 2 lần báo về web", cfg["interval"], 3, 300)
+    cfg["interval"] = ask_int("Gửi báo cáo về web mỗi bao nhiêu giây? (nhỏ hơn = tin Discord tới nhanh hơn, nên 5-10)", cfg["interval"], 3, 300)
     cfg["screenshot_on_event"] = ask_yes("Chụp màn hình gửi Discord khi acc rớt?", True)
     if cfg["screenshot_on_event"]:
         cfg["screenshot_delay"] = ask("Trễ chụp ảnh giây (số hoặc khoảng, vd 6-8)", cfg["screenshot_delay"])
@@ -443,7 +443,7 @@ def wizard_edit() -> None:
         cfg["mode"] = "local"
         cfg.pop("adb_serial", None)
 
-    cfg["interval"] = ask_int("Giây giữa 2 lần báo về web", cfg.get("interval", 10), 3, 300)
+    cfg["interval"] = ask_int("Gửi báo cáo về web mỗi bao nhiêu giây? (nhỏ hơn = tin Discord tới nhanh hơn, nên 5-10)", cfg.get("interval", 10), 3, 300)
     so = ask_yes("Chụp màn hình khi rớt?", bool(cfg.get("screenshot_on_event", True)))
     cfg["screenshot_on_event"] = so
     if so:
