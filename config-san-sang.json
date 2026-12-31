@@ -13,6 +13,7 @@
   "check_foreground": true,
   "local_cooldown": 60,
   "rejoin_game": true,
+  "clean_before_rejoin": false,
   "accounts": [
     {
       "username": "acc1",

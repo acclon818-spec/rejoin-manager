@@ -96,7 +96,15 @@ rejoin
 | 8 | Kiểm tra máy |
 | 9 | Chẩn đoán rớt/kick |
 | 10 | Xem RAM/CPU/GPU |
+| 11 | Dọn app nền & tăng tốc |
 | 0 | Thoát |
+
+### Tăng tốc máy ảo (mục 11)
+
+- Dọn nền cần **ADB** (config mode adb) hoặc **root** (local) — không có thì tool báo rõ và gợi ý cách khác
+- Bật **tự dọn trước mỗi lần rejoin**: menu 5 hoặc 6 → câu "Tự dọn app nền trước khi rejoin?" → `y`
+- App được GIỮ lại: Roblox, Termux, bàn phím, launcher, Play Store, app cloud phone — chỉ force-stop app thứ 3 vô dụng (Facebook, TikTok...)
+- Mẹo không cần tool: Roblox → Cài đặt → Đồ hoạ mức **THẤP (1-3)** · khởi động lại máy ảo 1-2 lần/tuần (hiệu quả nhất) · chọn gói 4GB RAM trở lên
 
 ---
 

@@ -38,6 +38,7 @@ TEMPLATE = {
     "check_foreground": True,
     "local_cooldown": 60,
     "rejoin_game": True,
+    "clean_before_rejoin": False,
     "accounts": [],
 }
 
@@ -330,6 +331,11 @@ def wizard_create() -> None:
         print("  → Khi acc rớt: chỉ mở app Roblox, acc tự bấm vào game (hoặc dùng link riêng nếu có)")
 
     print()
+    print("  TĂNG TỐC: dọn app nền trước khi rejoin?")
+    print("  (force-stop các app đang chạy nền để Roblox được RAM — cần ADB hoặc root)")
+    cfg["clean_before_rejoin"] = ask_yes("Tự dọn app nền trước khi rejoin?", False)
+
+    print()
     print("  THÊM TÀI KHOẢN TREO   (Enter để bỏ qua)")
     print("  Có thể dán SỐ place_id hoặc LINK server (private/share) đều được")
     accs = []
@@ -353,6 +359,7 @@ def wizard_create() -> None:
     print(f"    báo mỗi   : {cfg['interval']}s | UDP ≥ {cfg['udp_threshold']} gói/s | grace {cfg['grace_seconds']}s")
     print(f"    chụp ảnh  : {cfg['screenshot_on_event']} (delay {cfg.get('screenshot_delay')})")
     print(f"    rejoin    : {'vào thẳng game' if cfg['rejoin_game'] else 'CHỈ MỞ APP Roblox'}")
+    print(f"    dọn nền   : {'BẬT (trước khi rejoin)' if cfg.get('clean_before_rejoin') else 'tắt'}")
     print(f"    số acc    : {len(accs)}")
     line("═")
     if ask_yes("Lưu vào config.json?", True):
@@ -495,6 +502,7 @@ MENU = """
   ║  8) Kiểm tra máy (--check)               ║
   ║  9) Chẩn đoán phát hiện rớt (--diagnose) ║
   ║ 10) Xem RAM / CPU / GPU (--stats)        ║
+  ║ 11) Dọn app nền & tăng tốc (--clean)     ║
   ║  0) Thoát                                ║
   ╚══════════════════════════════════════════╝"""
 
@@ -541,6 +549,13 @@ def main() -> None:
             run_agent_flag("--diagnose", "CHẨN ĐOÁN PHÁT HIỆN RỚT / KICK")
         elif choice == "10":
             run_agent_flag("--stats", "RAM / CPU / GPU")
+        elif choice == "11":
+            run_agent_flag("--clean", "DỌN APP NỀN & TĂNG TỐC")
+            print("  Mẹo thêm cho máy mượt:")
+            print("   • Roblox → Cài đặt → Đồ hoạ để mức THẤP (1-3)")
+            print("   • Khởi động lại máy ảo 1 tuần 1-2 lần (hiệu quả nhất)")
+            print("   • Không mở nhiều session Termux cùng lúc")
+            print("   • Máy ảo nên chọn gói 4GB RAM trở lên")
         elif choice == "0":
             print("  Tạm biệt!")
             return

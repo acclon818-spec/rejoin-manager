@@ -85,6 +85,15 @@ def open_deeplink(serial: str, link: str) -> None:
     adb(serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", link)
 
 
+# ==================================================== DON APP NEN (tang toc)
+# app KHONG BAO GIO bi force-stop (chua chuoi nay trong ten package)
+_KEEP_SUBS = (
+    "roblox", "termux", "launcher", "inputmethod", "keyboard",
+    "webview", "vending", "gms", "redfinger", "vmos", "geniuscloud",
+    "cloudphone", "com.android.settings", "com.android.systemui",
+)
+
+
 def shell_run(cmd: str, timeout: int = 15) -> str:
     try:
         out = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
@@ -463,6 +472,10 @@ class Agent:
         # rejoin_game=True -> mo thang game (roblox://placeId=...)
         # rejoin_game=False -> CHI MO APP Roblox (khong vao thang game)
         self.rejoin_game = bool(cfg.get("rejoin_game", True))
+        # don app nen truoc khi rejoin de Roblox duoc RAM (can ADB hoac root)
+        self.clean_before_rejoin = bool(cfg.get("clean_before_rejoin", False))
+        self.clean_keep = set(cfg.get("clean_keep") or [])
+        self._last_clean = 0.0
 
         self.backend = "adb" if self.mode == "adb" else "local"
         self.monitor = ResourceMonitor(self.backend, self.serial)
@@ -585,6 +598,10 @@ class Agent:
         return rc, out
 
     def execute(self, actions: list[dict]) -> None:
+        # don app nen truoc khi mo game (neu bat) — chi lam 1 lan / 2 phut
+        if actions and self.clean_before_rejoin and time.time() - self._last_clean > 120:
+            self.clean_background()
+            time.sleep(1.0)  # cho he thong giai phong RAM xong
         for act in actions:
             who = act.get("username")
             acc = next((a for a in self.accounts
@@ -638,6 +655,91 @@ class Agent:
             link = st["links"][st["idx"]]
             print(f"[REJOIN] {who} chưa vào game -> thử kiểu link thứ {st['idx'] + 1}/{len(st['links'])}")
             self._open_for(who, link)
+
+    # ---------------------------------------------------------- don app nen
+    def _root_ok(self) -> bool:
+        """Kiem tra xem co quyen root (Termux tro len) khong."""
+        if getattr(self, "_root_cache", None) is not None:
+            return self._root_cache
+        root = False
+        if self.mode == "adb":
+            root = True  # adb shell la nguoi dung shell, force-stop duoc
+        else:
+            rc, out = _run("id", "-u")
+            if out.strip() == "0":
+                root = True
+            else:
+                rc2, out2 = _run("su", "-c", "id -u")
+                root = out2.splitlines()[-1].strip() == "0" if out2.strip() else False
+        self._root_cache = root
+        return root
+
+    def _list_third_party(self) -> list | None:
+        """Liet ke app ben thu 3 (khong tinh app he thong). None = khong lam duoc."""
+        if self.mode == "adb":
+            out = adb(self.serial, "shell", "pm", "list", "packages", "-3")
+        else:
+            if not self._root_ok():
+                return None
+            rc, idout = _run("id", "-u")
+            if idout.strip() == "0":
+                out = _run("pm", "list", "packages", "-3")[1]
+            else:
+                out = _run("su", "-c", "pm list packages -3")[1]
+        pkgs = []
+        for ln in out.splitlines():
+            ln = ln.strip()
+            if ln.startswith("package:"):
+                pkgs.append(ln[len("package:"):])
+        return pkgs
+
+    def _force_stop(self, pkg: str) -> bool:
+        if self.mode == "adb":
+            out = adb(self.serial, "shell", "am", "force-stop", pkg)
+            bad = ("Exception" in out) or ("Error" in out)
+            return not bad
+        if _run("id", "-u")[1].strip() == "0":
+            rc, out = _run("am", "force-stop", pkg)
+        else:
+            rc, out = _run("su", "-c", f"am force-stop {pkg}")
+        bad = ("Exception" in out) or ("Error" in out) or rc != 0
+        return not bad
+
+    def clean_background(self, quiet: bool = False) -> dict:
+        """
+        Force-stop cac app nen (ben thu 3) tru Roblox/Termux/app he thong
+        de Roblox duoc RAM. Can ADB (che do adb) hoac root (che do local).
+        """
+        now = time.time()
+        result = {"ok": False, "stopped": 0, "skipped": 0, "total": 0, "msg": ""}
+        if now - self._last_clean < 120 and not quiet:
+            result["msg"] = "moi don gan day, bo qua (cho 2 phut giua 2 lan)"
+            return result
+
+        pkgs = self._list_third_party()
+        if pkgs is None:
+            result["msg"] = ("may chua root va khong chay che do ADB -> khong don nen duoc. "
+                             "Cach thay the: khoi dong lai may ao (hieu qua nhat), "
+                             "hoac bat che do ADB trong config")
+            if not quiet:
+                print(f"[CLEAN] {result['msg']}")
+            return result
+
+        keep = set(self.clean_keep)
+        for p in pkgs:
+            if p in keep or any(k in p for k in _KEEP_SUBS):
+                result["skipped"] += 1
+                continue
+            result["total"] += 1
+            if self._force_stop(p):
+                result["stopped"] += 1
+
+        self._last_clean = now
+        result["ok"] = True
+        if not quiet:
+            print(f"[CLEAN] da don {result['stopped']}/{result['total']} app nen "
+                  f"(bo qua {result['skipped']} app he thong/can thiet)")
+        return result
 
     def open_app_only(self) -> None:
         """CHI mo app Roblox (khong deeplink vao game)."""
@@ -1048,6 +1150,7 @@ def main() -> None:
     ap.add_argument("--stats", action="store_true", help="in RAM/CPU/GPU roi thoat")
     ap.add_argument("--diagnose", action="store_true", help="kiem tra tung bo do phat hien")
     ap.add_argument("--check", action="store_true", help="kiem tra quyen doc file")
+    ap.add_argument("--clean", action="store_true", help="don app nen de game muot hon")
     args = ap.parse_args()
 
     cfg = load_config(Path(args.config))
@@ -1057,6 +1160,15 @@ def main() -> None:
         sys.exit(agent.diagnose())
     if args.check:
         sys.exit(agent.check_access())
+    if args.clean:
+        r = agent.clean_background(quiet=True)
+        if r["ok"]:
+            print(f"[OK] Da don {r['stopped']}/{r['total']} app nen (bo qua {r['skipped']} app can thiet)")
+            if r["stopped"] == 0:
+                print("     Khong co app nao can don (may dang sach).")
+        else:
+            print(f"[!] {r['msg']}")
+        return
     if args.stats:
         print(json.dumps(agent.monitor.snapshot(), indent=2, ensure_ascii=False))
         return
