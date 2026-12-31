@@ -50,6 +50,9 @@ rejoin
 **Lần đầu — tạo config:**
 - Bấm **5** → hỏi gì **Enter** nấy (link web đã trỏ sẵn Render)
 - Chỉ điền 2 chỗ: **Ten acc** (vd `acc1`) và **place_id** (số trong URL game: `roblox.com/games/1099835739059298961/...`)
+- Mới có 2 câu hỏi thêm:
+  - **Kiểu rejoin**: `1` = vào thẳng game (mặc định Enter) · `2` = **chỉ mở app Roblox** (không vào thẳng game)
+  - Khi điền acc: có thể dán **LINK server** thay cho số place_id — link share/private (`...?gameInstanceId=...` hoặc `...?privateServerLinkId=...`) tool tự tách place_id + server, **acc sẽ join đúng server đó**
 - Hỏi thêm acc nữa? → `n` → hỏi Lưu? → **Enter**
 
 **Chạy tool:**

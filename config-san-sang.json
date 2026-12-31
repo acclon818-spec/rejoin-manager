@@ -12,6 +12,7 @@
   "udp_window": 1.5,
   "check_foreground": true,
   "local_cooldown": 60,
+  "rejoin_game": true,
   "accounts": [
     {
       "username": "acc1",

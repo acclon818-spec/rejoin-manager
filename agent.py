@@ -460,6 +460,9 @@ class Agent:
         self.udp_threshold = _num(cfg.get("udp_threshold"), 5.0)
         self.udp_window = _num(cfg.get("udp_window"), 1.5)
         self.accounts = cfg.get("accounts") or []
+        # rejoin_game=True -> mo thang game (roblox://placeId=...)
+        # rejoin_game=False -> CHI MO APP Roblox (khong vao thang game)
+        self.rejoin_game = bool(cfg.get("rejoin_game", True))
 
         self.backend = "adb" if self.mode == "adb" else "local"
         self.monitor = ResourceMonitor(self.backend, self.serial)
@@ -544,19 +547,50 @@ class Agent:
     # ---------------------------------------------------------- thuc thi
     def execute(self, actions: list[dict]) -> None:
         for act in actions:
-            link = act.get("deeplink") or act.get("url") or ""
             who = act.get("username")
+            link = act.get("deeplink") or act.get("url") or ""
+            # acc co "join_link" trong config -> uu tien mo link rieng do
+            acc = next((a for a in self.accounts
+                        if (a.get("username") or "").strip() == who), None)
+            join_link = ((acc.get("join_link") or "").strip() if acc else "")
+            if join_link:
+                link = join_link
             if not link:
-                print(f"[!] {who}: thieu Place ID, bo qua")
+                print(f"[!] {who}: thiếu Place ID, bỏ qua")
                 continue
             try:
-                if self.mode == "adb":
+                if not self.rejoin_game and not join_link:
+                    # che do CHI MO APP Roblox
+                    self.open_app_only()
+                    print(f"[REJOIN] {who} -> chỉ mở app Roblox")
+                elif self.mode == "adb":
                     open_deeplink(self.serial, link)
+                    print(f"[REJOIN] {who} -> {link[:90]}")
                 else:
                     self.open_local(link, act.get("url") or "")
-                print(f"[REJOIN] {who} -> {link}")
+                    print(f"[REJOIN] {who} -> {link[:90]}")
             except Exception as e:
                 print(f"[ERR] {who}: {e}")
+
+    def open_app_only(self) -> None:
+        """CHI mo app Roblox (khong deeplink vao game)."""
+        import os
+        if self.mode == "adb":
+            adb(self.serial, "shell", "monkey", "-p", "com.roblox.client",
+                "-c", "android.intent.category.LAUNCHER", "1")
+            return
+        is_android = os.path.exists("/system/bin/am") or os.path.exists("/system/build.prop")
+        if is_android:
+            rc, out = _run("monkey", "-p", "com.roblox.client",
+                           "-c", "android.intent.category.LAUNCHER", "1")
+            if rc != 0:
+                # du phong: am start theo launcher intent
+                rc2, out2 = _run("am", "start", "-c", "android.intent.category.LAUNCHER",
+                                 "-n", "com.roblox.client/com.roblox.client.ActivityNative")
+                if rc2 != 0:
+                    print(f"[!] khong mo duoc app Roblox ({rc}/{rc2}): {out[:120]} {out2[:120]}")
+            return
+        webbrowser.open("https://www.roblox.com/discover")
 
     def open_local(self, deeplink: str, url: str) -> None:
         """
@@ -911,6 +945,10 @@ def _clock() -> str:
 
 
 def _deeplink(acc: dict) -> str:
+    # acc co link rieng (private server / link share) -> dung nguyen link do
+    jl = (acc.get("join_link") or "").strip()
+    if jl:
+        return jl
     place = (acc.get("place_id") or "").strip()
     if not place:
         return ""
