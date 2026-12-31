@@ -485,6 +485,8 @@ class Agent:
         self.missing_since: float | None = None
         self._shot_taken = False
         self._shot_due: float | None = None
+        self.shot_note = ""
+        self._shot_last_ok: bool | None = None
         self.last_local_rejoin = 0.0
         self.cooldown = _num(cfg.get("local_cooldown"), 60)
         # theo doi viec vao game de TU DONG THU lai kieu link khac neu chua vao duoc
@@ -807,6 +809,7 @@ class Agent:
 
     # ---------------------------------------------------------- anh chup
     def capture_screenshot(self) -> bytes | None:
+        self.shot_note = ""
         try:
             if self.mode == "adb":
                 cmd = ["adb"]
@@ -819,18 +822,35 @@ class Agent:
                 sc = shutil.which("screencap") or (
                     "/system/bin/screencap" if Path("/system/bin/screencap").exists() else None)
                 if not sc:
-                    print("[!] khong tim thay screencap tren may nay")
+                    self.shot_note = "khong tim thay lenh screencap"
+                    print(f"[!] {self.shot_note}")
+                    self._shot_last_ok = False
                     return None
                 cmd = [sc, "-p"]
             out = subprocess.run(cmd, capture_output=True, timeout=40)
             data = out.stdout or b""
-            if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) <= 3 * 1024 * 1024:
+            if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) <= 8 * 1024 * 1024:
+                self.shot_note = f"ok ({len(data)//1024} KB)"
+                self._shot_last_ok = True
                 return data
-            print(f"[!] anh chup khong hop le ({len(data)} bytes)")
+            if not data:
+                err = (out.stderr or b"").decode(errors="replace").strip().splitlines()
+                self.shot_note = err[-1][:100] if err else "screencap tra ve rong"
+                print(f"[!] KHONG chup duoc man hinh: {self.shot_note}")
+                print("    -> Android CHAN chup man hinh khi may chua root va khong chay che do ADB.")
+                print("       Cach khac phuc: bat che do ADB trong config, hoac bat root cua may ao.")
+            else:
+                self.shot_note = f"anh {len(data)//1024}KB (qua 8MB)"
+                print(f"[!] {self.shot_note}")
+            self._shot_last_ok = False
         except FileNotFoundError:
-            print("[!] khong tim thay lenh chup man hinh (screencap)")
+            self.shot_note = "khong co lenh screencap"
+            print(f"[!] {self.shot_note}")
+            self._shot_last_ok = False
         except Exception as e:
+            self.shot_note = str(e)[:100]
             print(f"[!] chup man hinh loi: {e}")
+            self._shot_last_ok = False
         return None
 
     def upload_screenshot(self, data: bytes) -> bool:
@@ -940,7 +960,8 @@ class Agent:
         try:
             res = http_json(
                 f"{self.base}/api/agent/heartbeat",
-                {"device": self.device, "items": items, "device_stats": stats},
+                {"device": self.device, "items": items, "device_stats": stats,
+                 "shot_ok": self._shot_last_ok, "shot_note": (self.shot_note or "")[:100]},
             )
             actions = res.get("actions") or []
             if actions:
@@ -1169,6 +1190,7 @@ def main() -> None:
     ap.add_argument("--diagnose", action="store_true", help="kiem tra tung bo do phat hien")
     ap.add_argument("--check", action="store_true", help="kiem tra quyen doc file")
     ap.add_argument("--clean", action="store_true", help="don app nen de game muot hon")
+    ap.add_argument("--shot", action="store_true", help="thu chup man hinh + luu agent-shot.png")
     args = ap.parse_args()
 
     cfg = load_config(Path(args.config))
@@ -1187,11 +1209,24 @@ def main() -> None:
         else:
             print(f"[!] {r['msg']}")
         return
+    if args.shot:
+        png = agent.capture_screenshot()
+        if png:
+            outp = Path("agent-shot.png")
+            outp.write_bytes(png)
+            print(f"[OK] Da chup man hinh -> {outp.resolve()} ({len(png)//1024} KB)")
+            print("     Mo file nay tren may ao de xem — Discord se nhan dung anh nhu the.")
+        else:
+            print(f"[!] Chup that bai: {agent.shot_note}")
+            print("    Nguyen nhan pho bien: may chua root + khong chay che do ADB")
+            print("    -> Android CHAN moi app chup man hinh (quyen READ_FRAME_BUFFER).")
+        return
     if args.stats:
         print(json.dumps(agent.monitor.snapshot(), indent=2, ensure_ascii=False))
         return
 
     print(f"[OK] Agent san sang -> {agent.base}")
+    print(f"     ban moi: join 3 lop link + don nen + chup anh theo yeu cau web")
     print(f"     thiet bi: {agent.device} | che do: {agent.mode} | "
           f"nguong UDP: {agent.udp_threshold} goi/s | grace: {agent.grace}s")
     if agent.shot_on_event:

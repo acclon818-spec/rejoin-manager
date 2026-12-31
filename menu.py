@@ -503,6 +503,7 @@ MENU = """
   ║  9) Chẩn đoán phát hiện rớt (--diagnose) ║
   ║ 10) Xem RAM / CPU / GPU (--stats)        ║
   ║ 11) Dọn app nền & tăng tốc (--clean)     ║
+  ║ 12) Thử chụp màn hình (--shot)          ║
   ║  0) Thoát                                ║
   ╚══════════════════════════════════════════╝"""
 
@@ -556,6 +557,10 @@ def main() -> None:
             print("   • Khởi động lại máy ảo 1 tuần 1-2 lần (hiệu quả nhất)")
             print("   • Không mở nhiều session Termux cùng lúc")
             print("   • Máy ảo nên chọn gói 4GB RAM trở lên")
+        elif choice == "12":
+            run_agent_flag("--shot", "THỬ CHỤP MÀN HÌNH")
+            print("  Nếu thất bại: máy cần ROOT hoặc chế độ ADB để Android")
+            print("  cho phép chụp màn hình. Mở file agent-shot.png để xem thử.")
         elif choice == "0":
             print("  Tạm biệt!")
             return

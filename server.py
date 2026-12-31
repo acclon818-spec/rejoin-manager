@@ -67,11 +67,13 @@ NUMERIC_SETTINGS = ("auto_rejoin_cooldown", "notify_cooldown", "notify_hot")
 _SCREENSHOTS: dict[str, tuple[float, bytes]] = {}
 _NOTIFY_LAST: dict[str, float] = {}
 _NOTIFY_LOCK = threading.Lock()
-MAX_SCREENSHOT = 3 * 1024 * 1024
+MAX_SCREENSHOT = 8 * 1024 * 1024
 # tin thong bao DANG DOI anh man hinh (device -> danh sach tin) + luc da yeu cau agent chup
 _PENDING_SHOTS: dict[str, list] = {}
 _SHOT_REQ: dict[str, float] = {}
 _SHOT_WAIT_MAX = 30.0  # doi anh toi da 30s, qua han gui tin khong anh
+# may nao khong chup duoc man hinh (shot_ok=False tu agent bao) -> khong doi nua
+_SHOT_SUPPORT: dict[str, tuple[bool, str]] = {}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
@@ -232,6 +234,11 @@ def fire_notify(event: str, title: str, subtitle: str = "", rows=None,
     screenshot = shot[1] if shot and (now - shot[0]) < 300 else None
 
     if screenshot is None and device:
+        # may da bao la KHONG chup duoc man hinh -> gui luon, khong giu tin
+        sup = _SHOT_SUPPORT.get(device)
+        if sup is not None and not sup[0]:
+            _send_discord(webhook, event, title, subtitle, list(rows or ()), None)
+            return
         # xin agent chup man hinh ngay + nap tin lai den khi anh ve
         with _NOTIFY_LOCK:
             _PENDING_SHOTS.setdefault(device, []).append({
@@ -1066,6 +1073,14 @@ def api_agent_heartbeat(h: Handler, params, qs):
     stats = body.get("device_stats") or {}
     now = time.time()
 
+    # agent bao trang thai chup man hinh -> luu de khong giu tin doi anh vo ich
+    if body.get("shot_ok") is not None:
+        with _NOTIFY_LOCK:
+            _SHOT_SUPPORT[device] = (bool(body.get("shot_ok")),
+                                     str(body.get("shot_note") or "")[:100])
+    if body.get("shot_ok") is False and _PENDING_SHOTS.get(device):
+        _flush_pending(device, None)
+
     with _LOCK:
         for it in items:
             if not isinstance(it, dict):
@@ -1257,7 +1272,7 @@ def api_agent_screenshot(h: Handler, params, qs):
     except Exception:
         return h._json({"error": "image khong phai base64 hop le"}, 400)
     if len(raw) > MAX_SCREENSHOT:
-        return h._json({"error": "Anh qua lon (toi da 3MB)"}, 413)
+        return h._json({"error": "Anh qua lon (toi da 8MB)"}, 413)
     if raw[:8] != b"\x89PNG\r\n\x1a\n":
         return h._json({"error": "Anh phai la PNG"}, 400)
     with _NOTIFY_LOCK:
