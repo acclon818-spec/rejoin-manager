@@ -437,6 +437,155 @@ def _pending_flusher() -> None:
             pass
 
 
+# ============================================================ SAO LUU CLOUD (Gist)
+# Render FREE xoa database moi lan deploy/restart -> sao luu toan bo
+# (tai khoan + acc + cai dat + webhook) len GitHub Gist, tu phuc hoi khi khoi dong.
+# Bat: dat bien moi truong REJOIN_GIST_TOKEN = GitHub PAT (quyen gist).
+BACKUP_FILE = "rejoin-backup.json"
+_BACKUP_MD5 = {"h": ""}
+
+
+def _backup_token() -> str:
+    return (os.environ.get("REJOIN_GIST_TOKEN", "") or "").strip()
+
+
+def _gist_api(method: str, path: str, body: dict | None = None) -> dict:
+    import urllib.error
+    import urllib.request
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(
+        "https://api.github.com" + path, data=data,
+        headers={"Accept": "application/vnd.github+json",
+                 "Authorization": "Bearer " + _backup_token(),
+                 "Content-Type": "application/json",
+                 "User-Agent": "rejoin-manager"},
+        method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads((r.read() or b"{}").decode() or "{}")
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            raise RuntimeError("token REJOIN_GIST_TOKEN sai hoac het han (401)") from None
+        raise RuntimeError(f"GitHub API {e.code}: {e.reason}") from None
+
+
+def _backup_payload() -> dict:
+    with _LOCK:
+        users = [dict(r) for r in conn().execute(
+            "SELECT username, salt, pwd_hash, created FROM users ORDER BY id").fetchall()]
+        settings = {r["key"]: r["value"] for r in
+                    conn().execute("SELECT key, value FROM settings").fetchall()}
+        accounts = [dict(r) for r in conn().execute(
+            "SELECT username, display_name, place_id, job_id, device, note, status,"
+            " rejoin_count, auto_rejoin, last_auto_rejoin, created_at, last_seen"
+            " FROM accounts ORDER BY id").fetchall()]
+    return {"saved_at": time.time(), "users": users,
+            "settings": settings, "accounts": accounts}
+
+
+def _backup_gist_id() -> str:
+    data = _gist_api("GET", "/gists?per_page=100")
+    if isinstance(data, list):
+        for g in data:
+            if BACKUP_FILE in (g.get("files") or {}):
+                return g.get("id") or ""
+    return ""
+
+
+def _backup_upload() -> None:
+    if not _backup_token():
+        return
+    payload = json.dumps(_backup_payload(), ensure_ascii=False)
+    files = {BACKUP_FILE: {"content": payload}}
+    gid = _backup_gist_id()
+    if gid:
+        _gist_api("PATCH", f"/gists/{gid}", {"files": files})
+    else:
+        data = _gist_api("POST", "/gists",
+                         {"description": "Rejoin Manager backup (tu dong)",
+                          "public": False, "files": files})
+        gid = data.get("id") or "?"
+    print(f"[backup] da sao luu du lieu len GitHub Gist ({str(gid)[:10]}…)")
+
+
+def _backup_restore() -> None:
+    """Lay snapshot tu Gist nap vao DB — chi goi 1 lan khi khoi dong."""
+    if not _backup_token():
+        return
+    try:
+        gid = _backup_gist_id()
+        if not gid:
+            print("[backup] chua co Gist sao luu -> se tu tao khi co du lieu")
+            return
+        data = _gist_api("GET", f"/gists/{gid}")
+        raw = ((data.get("files") or {}).get(BACKUP_FILE) or {}).get("content") or ""
+        snap = json.loads(raw)
+        users = snap.get("users") or []
+        accs = snap.get("accounts") or []
+        st = snap.get("settings") or {}
+        with _LOCK:
+            for u in users:
+                row = conn().execute("SELECT id FROM users WHERE username=?",
+                                     (u.get("username", ""),)).fetchone()
+                if row:
+                    conn().execute("UPDATE users SET salt=?, pwd_hash=? WHERE id=?",
+                                   (u["salt"], u["pwd_hash"], row["id"]))
+                else:
+                    conn().execute(
+                        "INSERT INTO users(username, salt, pwd_hash, created) VALUES (?,?,?,?)",
+                        (u.get("username", ""), u.get("salt", ""), u.get("pwd_hash", ""),
+                         u.get("created") or time.time()))
+            for k, v in st.items():
+                conn().execute("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", (k, v))
+            for a in accs:
+                row = conn().execute("SELECT id FROM accounts WHERE username=?",
+                                     (a.get("username", ""),)).fetchone()
+                if row:
+                    conn().execute(
+                        "UPDATE accounts SET display_name=?, place_id=?, job_id=?, device=?,"
+                        " note=?, rejoin_count=?, auto_rejoin=?, last_auto_rejoin=?, created_at=?"
+                        " WHERE id=?",
+                        (a.get("display_name", ""), a.get("place_id", ""), a.get("job_id", ""),
+                         a.get("device", ""), a.get("note", ""),
+                         int(a.get("rejoin_count") or 0), 1 if a.get("auto_rejoin", 1) else 0,
+                         a.get("last_auto_rejoin") or 0, a.get("created_at") or 0, row["id"]))
+                else:
+                    conn().execute(
+                        "INSERT INTO accounts(username, display_name, place_id, job_id, device,"
+                        " note, status, rejoin_count, auto_rejoin, last_auto_rejoin, created_at)"
+                        " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                        (a.get("username", ""), a.get("display_name", ""), a.get("place_id", ""),
+                         a.get("job_id", ""), a.get("device", ""), a.get("note", ""),
+                         "offline", int(a.get("rejoin_count") or 0),
+                         1 if a.get("auto_rejoin", 1) else 0,
+                         a.get("last_auto_rejoin") or 0, a.get("created_at") or time.time()))
+            conn().commit()
+        print(f"[backup] DA PHUC HOI: {len(users)} tai khoan, {len(accs)} acc, "
+              f"{len(st)} cai dat — deploy khong mat du lieu nua!")
+    except Exception as e:
+        print(f"[backup] khong phuc hoi duoc ({e}) — van chay voi DB hien tai")
+
+
+def _backup_loop() -> None:
+    """Kiem tra moi 60s: du lieu thay doi thi gui snapshot len Gist."""
+    if not _backup_token():
+        return
+    time.sleep(15)  # cho phuc hoi xong roi moi sao luu lan dau
+    while True:
+        try:
+            snap = _backup_payload()
+            h = hashlib.md5(json.dumps(snap, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+            if h != _BACKUP_MD5["h"]:
+                # khong ghi de backup bang DB RONG (vua deploy xong chua co gi)
+                if snap["users"] or snap["accounts"] or snap["settings"]:
+                    _backup_upload()
+                _BACKUP_MD5["h"] = h
+        except Exception as e:
+            print(f"[backup] loi: {e}")
+            time.sleep(120)  # loi mang/token -> nghi lau
+        time.sleep(60)
+
+
 ROUTES: list[tuple[str, str, callable]] = []
 
 
@@ -1122,7 +1271,9 @@ def api_agent_screenshot(h: Handler, params, qs):
 def main() -> None:
     init_db()
     ensure_default_user()
+    _backup_restore()
     threading.Thread(target=_pending_flusher, daemon=True).start()
+    threading.Thread(target=_backup_loop, daemon=True).start()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     print("=" * 56)
     print("  REJOIN MANAGER")
@@ -1133,6 +1284,10 @@ def main() -> None:
         print("  Tai khoan : CHUA CO -> mo web se hien manh TAO TAI KHOAN DAU TIEN")
     else:
         print(f"  Tai khoan : {n_users} tk trong DB (mo web = phai dang nhap)")
+    if _backup_token():
+        print("  Sao luu   : BAT — tu luu du lieu len GitHub Gist (khong mat khi deploy)")
+    else:
+        print("  Sao luu   : TAT — dat REJOIN_GIST_TOKEN de khong mat du lieu khi deploy")
     print("=" * 56)
     try:
         httpd.serve_forever()
