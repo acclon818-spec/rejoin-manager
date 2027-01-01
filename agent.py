@@ -850,10 +850,23 @@ class Agent:
             self.execute(actions)
 
     # ---------------------------------------------------------- anh chup
+    def _adb_ensure(self) -> None:
+        """Che do adb voi serial mang (ip:port — cloud phone / adb khong day):
+        tu `adb connect` truoc khi dung (idempotent, nhanh)."""
+        if self.mode == "adb" and self.serial and ":" in self.serial:
+            try:
+                out = subprocess.run(["adb", "connect", self.serial],
+                                     capture_output=True, timeout=10)
+                txt = (out.stdout or out.stderr or b"").decode(errors="replace").strip()
+                print(f"[adb] connect {self.serial}: {txt[:70]}")
+            except Exception as e:
+                print(f"[!] adb connect loi: {e}")
+
     def capture_screenshot(self) -> bytes | None:
         self.shot_note = ""
         try:
             if self.mode == "adb":
+                self._adb_ensure()
                 cmds = [["adb"]]
                 if self.serial:
                     cmds[0] += ["-s", self.serial]

@@ -197,6 +197,130 @@ def need_files() -> bool:
     return True
 
 
+# ============================================================ ADB nội bộ (không root)
+def setup_adb_local() -> None:
+    """
+    Bật chế độ ADB trên CHÍNH máy này (cloud phone không root):
+    Termux cài android-tools (có adb) → adb connect tới chính máy →
+    agent chạy mode adb = chụp màn hình + dọn app nền hoạt động.
+    """
+    import subprocess as sp
+    print()
+    print("  ═══════ BẬT ADB NỘI BỘ — KHÔNG CẦN ROOT ═══════")
+    print("  Cách này cho phép: chụp màn hình gửi Discord + dọn app nền,")
+    print("  mà KHÔNG cần root — chỉ cần máy cho phép ADB.")
+    print()
+    print("  Cloud của ní phải MỞ 1 trong 2 thứ:")
+    print("   • Nút/công tắc ADB trong settings của cloud (nhiều cloud có)")
+    print("   • Hoặc: Cài đặt → Giới thiệu/About → bấm 7 lần 'Số bản build'")
+    print("     → hiện 'Tùy chọn nhà phát triển' → bật 'Gỡ lỗi không dây'")
+    print("     (Android 11+ sẽ hiện CỔNG + MÃ GHÉP ĐÔI — nhớ lấy)")
+
+    print()
+    if ask_yes("Cài công cụ adb cho Termux (android-tools, ~20MB)?", True):
+        print("  ... đang cài (chờ 1-2 phút)")
+        os.system("pkg install android-tools -y")
+
+    def adb_devices():
+        try:
+            p = sp.run(["adb", "devices"], capture_output=True, timeout=15)
+            return (p.stdout or b"").decode(errors="replace")
+        except FileNotFoundError:
+            print("  [!] chưa có lệnh adb — chạy lại và đồng ý cài android-tools")
+            return ""
+        except Exception as e:
+            print(f"  [!] adb lỗi: {e}")
+            return ""
+
+    def adb_cmd(serial, *args, timeout=25):
+        p = sp.run(["adb", "-s", serial] + list(args), capture_output=True, timeout=timeout)
+        return (p.stdout or b""), (p.stderr or b"")
+
+    serial = ""
+    out = adb_devices()
+    for ln in out.splitlines():
+        ln = ln.strip()
+        if ln.endswith("\tdevice"):
+            cand = ln.split("\t")[0]
+            print(f"  thấy thiết bị ADB sẵn: {cand}")
+            if ask_yes(f"Dùng thiết bị này ({cand})?", True):
+                serial = cand
+                break
+
+    if not serial and ask_yes("Có 'Gỡ lỗi không dây' đang bật (có cổng + mã ghép đôi)?", False):
+        pair_addr = ask("Địa chỉ ghép đôi (vd 127.0.0.1:55555)", "").strip()
+        pair_code = ask("Mã ghép đôi 6 số", "").strip()
+        if pair_addr and pair_code:
+            try:
+                p = sp.run(["adb", "pair", pair_addr, pair_code],
+                           capture_output=True, timeout=20)
+                print("  " + (p.stdout or p.stderr or b"").decode(errors="replace").strip()[:120])
+            except Exception as e:
+                print(f"  [!] pair lỗi: {e}")
+        cport = ask("Cổng KẾT NỐI trong 'Gỡ lỗi không dây' (vd 127.0.0.1:5555)", "").strip()
+        if cport:
+            try:
+                p = sp.run(["adb", "connect", cport], capture_output=True, timeout=15)
+                print("  " + (p.stdout or b"").decode(errors="replace").strip()[:120])
+            except Exception as e:
+                print(f"  [!] connect lỗi: {e}")
+
+    if not serial:
+        for port in ("127.0.0.1:5555", "127.0.0.1:21503"):
+            try:
+                p = sp.run(["adb", "connect", port], capture_output=True, timeout=10)
+                txt = (p.stdout or b"").decode(errors="replace")
+                if "connected" in txt.lower() or "already" in txt.lower():
+                    serial = port
+                    print(f"  kết nối được: {port}")
+                    break
+            except Exception:
+                pass
+
+    if not serial:
+        out = adb_devices()
+        for ln in out.splitlines():
+            ln = ln.strip()
+            if ln.endswith("\tdevice"):
+                serial = ln.split("\t")[0]
+                break
+    if not serial:
+        print()
+        print("  [!] CHƯA kết nối được ADB. Kiểm tra lại:")
+        print("   • Cloud có nút ADB/USB debugging trong settings chưa?")
+        print("   • Gỡ lỗi không dây đã bật + cổng/mã lấy đúng chưa?")
+        print("   • Một số cloud KHÔNG mở ADB cho gói trial — cần gói VIP")
+        print("  → Không có ADB thì tool vẫn REJOIN ĐẦY ĐỦ, chỉ thiếu ảnh Discord + dọn nền.")
+        return
+
+    print(f"  kiểm tra quyền qua {serial}…")
+    try:
+        o, e = adb_cmd(serial, "shell", "id")
+        if b"uid=" not in o:
+            print("  [!] adb shell không phản hồi đúng:", e[:100])
+            return
+    except Exception as ex:
+        print(f"  [!] không chạy được qua adb: {ex}")
+        return
+    try:
+        o, e = adb_cmd(serial, "exec-out", "screencap", "-p", timeout=40)
+        if o[:8] == b"\x89PNG\r\n\x1a\n":
+            print(f"  ✅ CHỤP MÀN HÌNH QUA ADB THÀNH CÔNG ({len(o)//1024} KB) — ảnh Discord sẽ có!")
+        else:
+            print("  [!] chụp qua adb chưa được (máy chặn screencap? thử lại sau restart agent)")
+    except Exception as ex:
+        print(f"  [!] screencap qua adb lỗi: {ex}")
+
+    cfg = cfg_load()
+    cfg["mode"] = "adb"
+    cfg["serial"] = serial
+    cfg_save(cfg)
+    print()
+    print(f"  ✅ ĐÃ LƯU CONFIG: mode=adb, serial={serial}")
+    print("  → Bấm 3 (dừng) rồi 2 (chạy lại) để agent dùng ADB")
+    print("  → Bấm 12 để test chụp màn hình, 11 để dọn app nền")
+
+
 # ============================================================ chức năng
 def run_foreground() -> None:
     if not need_files():
@@ -504,6 +628,7 @@ MENU = """
   ║ 10) Xem RAM / CPU / GPU (--stats)        ║
   ║ 11) Dọn app nền & tăng tốc (--clean)     ║
   ║ 12) Thử chụp màn hình (--shot)          ║
+  ║ 13) Bật ADB nội bộ (KHÔNG cần root)     ║
   ║  0) Thoát                                ║
   ╚══════════════════════════════════════════╝"""
 
@@ -561,6 +686,9 @@ def main() -> None:
             run_agent_flag("--shot", "THỬ CHỤP MÀN HÌNH")
             print("  Nếu thất bại: máy cần ROOT hoặc chế độ ADB để Android")
             print("  cho phép chụp màn hình. Mở file agent-shot.png để xem thử.")
+            print("  KHÔNG ROOT? → bấm 13: bật ADB nội bộ ngay trên máy này!")
+        elif choice == "13":
+            setup_adb_local()
         elif choice == "0":
             print("  Tạm biệt!")
             return
