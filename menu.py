@@ -642,20 +642,42 @@ MENU_LINES = [
     " 13) Bật ADB nội bộ (KHÔNG cần root)",
     " 0) Thoát",
 ]
-# Tự căn khung THẲNG TUYỆT ĐỐI — hết lệch dòng như bản cũ
-_W = max(len(l) for l in MENU_LINES) + 2
-MENU = ("  ╔" + "═" * _W + "╗\n"
-        + "".join(
-            ("  ╠" + "═" * _W + "╣\n" if l == "" else
-             "  ║" + l.center(_W) + "║\n" if l == MENU_LINES[0] else
-             "  ║ " + l.ljust(_W - 2) + " ║\n")
-            for l in MENU_LINES)
-        + "  ╚" + "═" * _W + "╝")
+MENU_VER = "menu v2.3 (02/01)"
+
+def _render_menu() -> str:
+    """Khung ASCII đơn giản — vẽ được đúng trên MỌI terminal (kể cả cloud yếu),
+    không dùng ký tự khung Unicode nặng dễ nát hình."""
+    W = max(len(l) for l in MENU_LINES) + 2
+    top = "  +" + "=" * W + "+"
+    out = [top]
+    for i, l in enumerate(MENU_LINES):
+        if l == "":
+            out.append("  +" + "-" * W + "+")
+        elif i == 0:
+            out.append("  |" + l.center(W) + "|")
+        else:
+            out.append("  | " + l.ljust(W - 2) + " |")
+    out.append(top)
+    return "\n".join(out)
+
+MENU = _render_menu()
+
+
+def _cls() -> None:
+    """Xoá màn hình thật (ANSI) — hết hiện tượng frame cũ đè frame mới
+    làm menu nhìn như đóng băng trên cloud phone."""
+    try:
+        sys.stdout.write("\033[2J\033[H")
+        sys.stdout.flush()
+    except Exception:
+        pass
 
 
 def main() -> None:
     while True:
+        _cls()
         print(MENU)
+        print(f"  {MENU_VER} — GÕ SỐ rồi NHẤN ENTER (phím ↵ màu xanh)")
         if CONFIG_PATH.exists():
             try:
                 cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
