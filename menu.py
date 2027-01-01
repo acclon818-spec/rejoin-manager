@@ -624,25 +624,33 @@ def show_config() -> None:
 
 
 # ============================================================ menu chính
-MENU = """
-  ╔══════════════════════════════════════════╗
-  ║        REJOIN AGENT — MENU CHÍNH         ║
-  ╠══════════════════════════════════════════╣
-  ║  1) Chạy agent ngay (cửa sổ này)         ║
-  ║  2) Chạy agent NỀN (tắt Termux vẫn chạy) ║
-  ║  3) Dừng agent nền                       ║
-  ║  4) Xem log agent nền (30 dòng cuối)     ║
-  ║  5) Tạo config mới (hỏi từng bước)       ║
-  ║  6) Sửa config hiện có                   ║
-  ║  7) Xem config hiện tại                  ║
-  ║  8) Kiểm tra máy (--check)               ║
-  ║  9) Chẩn đoán phát hiện rớt (--diagnose) ║
-  ║ 10) Xem RAM / CPU / GPU (--stats)        ║
-  ║ 11) Dọn app nền & tăng tốc (--clean)     ║
-  ║ 12) Thử chụp màn hình (--shot)          ║
-  ║ 13) Bật ADB nội bộ (KHÔNG cần root)     ║
-  ║  0) Thoát                                ║
-  ╚══════════════════════════════════════════╝"""
+MENU_LINES = [
+    "REJOIN AGENT — MENU CHÍNH",
+    "",
+    " 1) Chạy agent ngay (cửa sổ này)",
+    " 2) Chạy agent NỀN (tắt Termux vẫn chạy)",
+    " 3) Dừng agent nền",
+    " 4) Xem log agent nền (30 dòng cuối)",
+    " 5) Tạo config mới (hỏi từng bước)",
+    " 6) Sửa config hiện có",
+    " 7) Xem config hiện tại",
+    " 8) Kiểm tra máy (--check)",
+    " 9) Chẩn đoán phát hiện rớt (--diagnose)",
+    " 10) Xem RAM / CPU / GPU (--stats)",
+    " 11) Dọn app nền & tăng tốc (--clean)",
+    " 12) Thử chụp màn hình (--shot)",
+    " 13) Bật ADB nội bộ (KHÔNG cần root)",
+    " 0) Thoát",
+]
+# Tự căn khung THẲNG TUYỆT ĐỐI — hết lệch dòng như bản cũ
+_W = max(len(l) for l in MENU_LINES) + 2
+MENU = ("  ╔" + "═" * _W + "╗\n"
+        + "".join(
+            ("  ╠" + "═" * _W + "╣\n" if l == "" else
+             "  ║" + l.center(_W) + "║\n" if l == MENU_LINES[0] else
+             "  ║ " + l.ljust(_W - 2) + " ║\n")
+            for l in MENU_LINES)
+        + "  ╚" + "═" * _W + "╝")
 
 
 def main() -> None:
@@ -667,45 +675,54 @@ def main() -> None:
             print("  Tạm biệt!")
             return
         print()
-        if choice == "1":
-            run_foreground()
-        elif choice == "2":
-            run_background()
-        elif choice == "3":
-            stop_background()
-        elif choice == "4":
-            tail_log()
-        elif choice == "5":
-            wizard_create()
-        elif choice == "6":
-            wizard_edit()
-        elif choice == "7":
-            show_config()
-        elif choice == "8":
-            run_agent_flag("--check", "KIỂM TRA QUYỀN ĐỌC MÁY")
-        elif choice == "9":
-            run_agent_flag("--diagnose", "CHẨN ĐOÁN PHÁT HIỆN RỚT / KICK")
-        elif choice == "10":
-            run_agent_flag("--stats", "RAM / CPU / GPU")
-        elif choice == "11":
-            run_agent_flag("--clean", "DỌN APP NỀN & TĂNG TỐC")
-            print("  Mẹo thêm cho máy mượt:")
-            print("   • Roblox → Cài đặt → Đồ hoạ để mức THẤP (1-3)")
-            print("   • Khởi động lại máy ảo 1 tuần 1-2 lần (hiệu quả nhất)")
-            print("   • Không mở nhiều session Termux cùng lúc")
-            print("   • Máy ảo nên chọn gói 4GB RAM trở lên")
-        elif choice == "12":
-            run_agent_flag("--shot", "THỬ CHỤP MÀN HÌNH")
-            print("  Nếu thất bại: máy cần ROOT hoặc chế độ ADB để Android")
-            print("  cho phép chụp màn hình. Mở file agent-shot.png để xem thử.")
-            print("  KHÔNG ROOT? → bấm 13: bật ADB nội bộ ngay trên máy này!")
-        elif choice == "13":
-            setup_adb_local()
-        elif choice == "0":
-            print("  Tạm biệt!")
+        try:
+            if choice == "1":
+                run_foreground()
+            elif choice == "2":
+                run_background()
+            elif choice == "3":
+                stop_background()
+            elif choice == "4":
+                tail_log()
+            elif choice == "5":
+                wizard_create()
+            elif choice == "6":
+                wizard_edit()
+            elif choice == "7":
+                show_config()
+            elif choice == "8":
+                run_agent_flag("--check", "KIỂM TRA QUYỀN ĐỌC MÁY")
+            elif choice == "9":
+                run_agent_flag("--diagnose", "CHẨN ĐOÁN PHÁT HIỆN RỚT / KICK")
+            elif choice == "10":
+                run_agent_flag("--stats", "RAM / CPU / GPU")
+            elif choice == "11":
+                run_agent_flag("--clean", "DỌN APP NỀN & TĂNG TỐC")
+                print("  Mẹo thêm cho máy mượt:")
+                print("   • Roblox → Cài đặt → Đồ hoạ để mức THẤP (1-3)")
+                print("   • Khởi động lại máy ảo 1 tuần 1-2 lần (hiệu quả nhất)")
+                print("   • Không mở nhiều session Termux cùng lúc")
+                print("   • Máy ảo nên chọn gói 4GB RAM trở lên")
+            elif choice == "12":
+                run_agent_flag("--shot", "THỬ CHỤP MÀN HÌNH")
+                print("  Nếu thất bại: máy cần ROOT/ADB — bấm 13 để bật ADB nội bộ!")
+            elif choice == "13":
+                setup_adb_local()
+            elif choice == "0":
+                print("  Tạm biệt!")
+                return
+            else:
+                print("  ✕ Chọn số trong menu (0-13).")
+        except Exception as ex:
+            print(f"  [!] LỖI khi chạy mục {choice}: {ex}")
+            print("      (menu vẫn chạy — thử lại, hoặc bấm 9 để chẩn đoán)")
+        # nhãn phản hồi rõ: bấm số xong LUÔN thấy dòng này
+        try:
+            input("  ─ Xong. Bấm Enter để về menu ─")
+        except (EOFError, KeyboardInterrupt):
+            print()
             return
-        else:
-            print("  ✕ Chọn số trong menu (0-10).")
+        print()
 
 
 if __name__ == "__main__":
