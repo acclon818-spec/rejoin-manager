@@ -311,6 +311,18 @@ def setup_adb_local() -> None:
     except Exception as ex:
         print(f"  [!] screencap qua adb lỗi: {ex}")
 
+    # chon Chrome lam trinh duyet MAC DINH qua ADB — het man hoi "Mo bang?"
+    # cho link web (phuong an du phong cua agent)
+    try:
+        p = sp.run(["adb", "-s", serial, "shell", "cmd", "role", "add-role-holder",
+                    "android.app.role.BROWSER", "com.android.chrome"],
+                   capture_output=True, timeout=15)
+        txt = ((p.stdout or b"") + (p.stderr or b"")).decode(errors="replace").strip()
+        print(f"  Chrome làm trình duyệt mặc định: {txt[:80] or 'OK'}")
+    except Exception as e:
+        print(f"  [!] đặt trình duyệt mặc định qua adb chưa được: {e}")
+        print("      (không sao — agent đã mở thẳng Chrome bằng lệnh chỉ định app)")
+
     cfg = cfg_load()
     cfg["mode"] = "adb"
     cfg["serial"] = serial

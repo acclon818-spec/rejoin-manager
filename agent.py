@@ -594,36 +594,37 @@ class Agent:
         ]
 
     def _am_open(self, link: str) -> tuple[int, str]:
-        """Mo link voi ROBLOX xu ly truc tiep (khong hoi chooser).
-        Link https: thu Roblox truoc, loi thi de he thong quyet (trinh duyet)."""
+        """Mo link chi dinh app CU THE — khong bao gio de Android hoi 'Mo bang?'.
+        Thu tu: Roblox (bai toan) -> [link web] Chrome (bai toan) -> he thong.
+        Roblox tu choi moi den Chrome; ca 2 kho moi de he thong quyet."""
         web = link.startswith("http://") or link.startswith("https://")
+        pkgs = ["com.roblox.client"]
+        if web:
+            pkgs.append("com.android.chrome")  # link web mo thang Chrome, khong chooser
 
-        def _try(with_pkg: bool) -> tuple[int, str]:
+        last = (1, "")
+        for pkg in pkgs:
             if self.mode == "adb":
-                if with_pkg:
-                    out = adb(self.serial, "shell", "am", "start", "-a",
-                              "android.intent.action.VIEW", "-d", link,
-                              "com.roblox.client")
-                else:
-                    out = adb(self.serial, "shell", "am", "start", "-a",
-                              "android.intent.action.VIEW", "-d", link)
+                out = adb(self.serial, "shell", "am", "start", "-a",
+                          "android.intent.action.VIEW", "-d", link, pkg)
                 bad = ("Error" in out) or ("error" in out) or ("Exception" in out)
-                return (1 if bad else 0), out
-            if with_pkg:
-                rc, out = _run("am", "start", "-a", "android.intent.action.VIEW",
-                               "-d", link, "com.roblox.client")
+                rc = 1 if bad else 0
             else:
                 rc, out = _run("am", "start", "-a", "android.intent.action.VIEW",
-                               "-d", link)
-            bad = ("Error" in out) or ("Exception" in out) or rc != 0
-            return (1 if bad else 0), out
+                               "-d", link, pkg)
+                bad = ("Error" in out) or ("Exception" in out) or rc != 0
+                rc = 1 if bad else 0
+            if rc == 0:
+                return 0, out
+            last = (rc, out)
 
-        rc, out = _try(True)
-        if web and rc != 0:
-            rc2, out2 = _try(False)
-            if rc2 == 0:
-                return 0, out2
-            return rc, out + " | " + out2[:80]
+        # lan cuoi cung: he thong tu quyet (chi khi ca Roblox lẫn Chrome khong co)
+        if self.mode == "adb":
+            out = adb(self.serial, "shell", "am", "start", "-a",
+                      "android.intent.action.VIEW", "-d", link)
+            bad = ("Error" in out) or ("error" in out) or ("Exception" in out)
+            return (1 if bad else 0), out
+        rc, out = _run("am", "start", "-a", "android.intent.action.VIEW", "-d", link)
         return rc, out
 
     def execute(self, actions: list[dict]) -> None:
