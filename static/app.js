@@ -412,6 +412,11 @@ function renderCards(rows) {
   };
   box.innerHTML = rows.map((a) => {
     const [cls, label] = stMap[a.status] || stMap.offline;
+    // Place ID: chi la so <=13 chu so; dai hon = DAI rac -> hien gon + do
+    const pidOk = /^\d{1,13}$/.test((a.place_id || "").trim());
+    const pidText = a.place_id
+      ? (pidOk ? a.place_id : esc(a.place_id.slice(0, 12)) + "… SAI")
+      : "chưa có ID";
     return `
     <div class="app-card ${cls}">
       <div class="ac-head">
@@ -420,7 +425,7 @@ function renderCards(rows) {
         <span class="ac-status ${cls}">${label}</span>
       </div>
       <div class="ac-meta">
-        <span class="ac-chip mono" title="Place ID của game">🆔 ${a.place_id ? esc(a.place_id) : "chưa có ID"}</span>
+        <span class="ac-chip mono ${a.place_id && !pidOk ? "bad" : ""}" title="Place ID của game — Blox Fruits: 2753915549">🆔 ${pidText}</span>
         ${a.join_link ? '<span class="ac-chip" title="Acc luôn vào đúng server riêng này">🔗 server riêng</span>' : ""}
         ${a.auto_block ? `<div class="ac-block">⚠ ${esc(a.auto_block)}</div>` : ""}
         ${a.device ? `<span class="ac-chip">📱 ${esc(a.device)}</span>` : ""}
