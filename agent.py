@@ -569,7 +569,8 @@ class Agent:
         0) roblox://navigation/play_from_website — dinh dang CHINH ROBLOX WEBSITE dung
            khi bam Play tren dien thoai -> tin cay nhat de tu vao game
         1) roblox://placeId=... — dinh dang cu
-        2) https://www.roblox.com/games/...?launchmode=play — moi App Links hoac trinh duyet
+        2) roblox://navigation/play?placeId=... — phuong an thu 3 cho app moi
+        3) https://www.roblox.com/games/...?launchmode=play — App Links hoac trinh duyet
         Neu acc co join_link rieng (private server) -> dung nguyen link do.
         """
         jl = (acc.get("join_link") or "").strip()
@@ -583,20 +584,41 @@ class Agent:
         return [
             f"roblox://navigation/play_from_website?placeId={place}{job_q}",
             f"roblox://placeId={place}{job_q}",
+            f"roblox://navigation/play?placeId={place}{job_q}",
             f"https://www.roblox.com/games/{place}?launchmode=play{job_q}",
         ]
 
     def _am_open(self, link: str) -> tuple[int, str]:
-        """Mo link voi ROBLOX xu ly truc tiep (neu biet package -> khong hoi chooser)."""
-        if self.mode == "adb":
-            out = adb(self.serial, "shell", "am", "start", "-a",
-                      "android.intent.action.VIEW", "-d", link, "com.roblox.client")
-            return (0 if "Error" not in out and "error" not in out else 1), out
-        rc, out = _run("am", "start", "-a", "android.intent.action.VIEW", "-d",
-                       link, "com.roblox.client")
-        if rc != 0:
-            # khong chi dinh duoc package -> thu cach thong thuong
-            rc, out = _run("am", "start", "-a", "android.intent.action.VIEW", "-d", link)
+        """Mo link voi ROBLOX xu ly truc tiep (khong hoi chooser).
+        Link https: thu Roblox truoc, loi thi de he thong quyet (trinh duyet)."""
+        web = link.startswith("http://") or link.startswith("https://")
+
+        def _try(with_pkg: bool) -> tuple[int, str]:
+            if self.mode == "adb":
+                if with_pkg:
+                    out = adb(self.serial, "shell", "am", "start", "-a",
+                              "android.intent.action.VIEW", "-d", link,
+                              "com.roblox.client")
+                else:
+                    out = adb(self.serial, "shell", "am", "start", "-a",
+                              "android.intent.action.VIEW", "-d", link)
+                bad = ("Error" in out) or ("error" in out) or ("Exception" in out)
+                return (1 if bad else 0), out
+            if with_pkg:
+                rc, out = _run("am", "start", "-a", "android.intent.action.VIEW",
+                               "-d", link, "com.roblox.client")
+            else:
+                rc, out = _run("am", "start", "-a", "android.intent.action.VIEW",
+                               "-d", link)
+            bad = ("Error" in out) or ("Exception" in out) or rc != 0
+            return (1 if bad else 0), out
+
+        rc, out = _try(True)
+        if web and rc != 0:
+            rc2, out2 = _try(False)
+            if rc2 == 0:
+                return 0, out2
+            return rc, out + " | " + out2[:80]
         return rc, out
 
     def execute(self, actions: list[dict]) -> None:
@@ -641,21 +663,25 @@ class Agent:
     def _retry_joins(self, now: float, detected: str, state: str) -> None:
         """
         Neu vua rejoin ma sau ~40s acc VAN CHUA vao game -> thu dinh dang link ke tiep.
-        Vao game thanh cong (in_game/background) -> bo theo doi.
+        CHI coi la THANH CONG khi state == 'in_game' (UDP thuc su chay).
+        background (Roblox mo nhung khong trong game), kicked, app_closed, offline
+        deu la CHUA vao game -> tiep tuc doi thu link ke tiep.
         """
         if not self._join_state:
             return
-        if detected != "offline" and state not in ("kicked", "app_closed"):
-            # da vao game -> xong
-            if state in ("in_game", "background"):
-                self._join_state.clear()
+        if state == "in_game":
+            # vao game that su (UDP chay) -> xong
+            self._join_state.clear()
             return
+        if state == "unknown":
+            return  # khong biet trang thai -> cho them, khong doan bua
         for who, st in list(self._join_state.items()):
             if now - st["ts"] < 40:
                 continue
             if st["idx"] >= len(st["links"]) - 1:
                 print(f"[!] {who}: đã thử hết {len(st['links'])} kiểu link mà chưa vào game "
-                      f"— kiểm tra acc/game trên máy")
+                      f"— kiểm tra: 1) menu 6 kiểu rejoin phải là 'Vào thẳng game'; "
+                      f"2) Place ID đúng chưa (Blox Fruits = 2753915549)")
                 self._join_state.pop(who, None)
                 continue
             st["idx"] += 1
