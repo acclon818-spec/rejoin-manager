@@ -420,6 +420,7 @@ function renderCards(rows) {
       </div>
       <div class="ac-meta">
         <span class="ac-chip mono" title="Place ID của game">🆔 ${a.place_id ? esc(a.place_id) : "chưa có ID"}</span>
+        ${a.join_link ? '<span class="ac-chip" title="Acc luôn vào đúng server riêng này">🔗 server riêng</span>' : ""}
         ${a.device ? `<span class="ac-chip">📱 ${esc(a.device)}</span>` : ""}
         <span class="ac-chip" title="Số lần đã tự rejoin">⟳ ${a.rejoin_count || 0}</span>
         <span class="ac-chip muted">${timeAgo(a.last_seen)}</span>
@@ -467,6 +468,7 @@ function openAccountModal(id) {
   $("#accDisplay").value = acc ? acc.display_name : "";
   $("#accPlace").value = acc ? acc.place_id : "";
   $("#accJob").value = acc ? acc.job_id : "";
+  $("#accLink").value = acc ? (acc.join_link || "") : "";
   $("#accDevice").value = acc ? acc.device : "";
   $("#accNote").value = acc ? acc.note : "";
   $("#accAuto").checked = acc ? !!acc.auto_rejoin : true;
@@ -478,15 +480,46 @@ function closeAccountModal() {
   $("#accountModal").classList.add("hidden");
 }
 
+/* Tách số / link game thành (place, job, link riêng) — giống menu Termux */
+function parseGameLink(text) {
+  const s = (text || "").trim();
+  if (!s) return { place: "", job: "", link: "" };
+  if (/^\d+$/.test(s)) return { place: s, job: "", link: "" };
+  let place = "", job = "", link = "";
+  let m = s.match(/placeId=(\d+)/);
+  if (m) place = m[1];
+  if (!place) { m = s.match(/\/games\/(\d+)/); if (m) place = m[1]; }
+  m = s.match(/gameInstanceId=([\w-]+)/);
+  if (m) job = m[1];
+  if (s.includes("privateServerLinkId") || /^(https?:|roblox:)/.test(s)) link = s;
+  return { place, job, link };
+}
+
 $("#accountForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("#modalErr").textContent = "";
   const id = $("#accId").value;
+  // Place ID có thể dán LINK — tự tách; ô Link riêng cũng tự bộc place/job
+  let placeRaw = $("#accPlace").value.trim();
+  let jobRaw = $("#accJob").value.trim();
+  let linkRaw = $("#accLink").value.trim();
+  if (placeRaw && !/^\d+$/.test(placeRaw)) {
+    const p = parseGameLink(placeRaw);
+    placeRaw = p.place || placeRaw;
+    jobRaw = jobRaw || p.job;
+    linkRaw = linkRaw || p.link;
+  }
+  if (linkRaw) {
+    const p = parseGameLink(linkRaw);
+    if (!placeRaw) placeRaw = p.place;
+    jobRaw = jobRaw || p.job;
+  }
   const payload = {
     username: $("#accUsername").value.trim(),
     display_name: $("#accDisplay").value.trim(),
-    place_id: $("#accPlace").value.trim(),
-    job_id: $("#accJob").value.trim(),
+    place_id: placeRaw,
+    job_id: jobRaw,
+    join_link: linkRaw,
     device: $("#accDevice").value.trim(),
     note: $("#accNote").value.trim(),
     auto_rejoin: $("#accAuto").checked ? 1 : 0,

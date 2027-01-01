@@ -24,6 +24,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import mimetypes
 import os
 import secrets
@@ -141,7 +142,32 @@ MIGRATIONS = [
     ("auto_rejoin", "ALTER TABLE accounts ADD COLUMN auto_rejoin INTEGER DEFAULT 1"),
     ("detected_offline", "ALTER TABLE accounts ADD COLUMN detected_offline INTEGER DEFAULT 0"),
     ("last_auto_rejoin", "ALTER TABLE accounts ADD COLUMN last_auto_rejoin REAL DEFAULT 0"),
+    ("join_link", "ALTER TABLE accounts ADD COLUMN join_link TEXT DEFAULT ''"),
 ]
+
+
+def parse_game_link(text: str) -> tuple[str, str, str]:
+    """Tách (place_id, job_id, join_link) tu so hoac link web/private/deeplink.
+    Giong parse_game_link ben menu (Termux)."""
+    s = (text or "").strip()
+    if not s:
+        return "", "", ""
+    if s.isdigit():
+        return s, "", ""
+    place, job, link = "", "", ""
+    m = re.search(r"placeId=(\d+)", s)
+    if m:
+        place = m.group(1)
+    if not place:
+        m = re.search(r"/games/(\d+)", s)
+        if m:
+            place = m.group(1)
+    m = re.search(r"gameInstanceId=([\w\-]+)", s)
+    if m:
+        job = m.group(1)
+    if "privateServerLinkId" in s or s.startswith(("http://", "https://", "roblox://")):
+        link = s
+    return place, job, link
 
 _CONN: sqlite3.Connection | None = None
 
@@ -945,19 +971,33 @@ def api_create_account(h: Handler, params, qs):
     if not username:
         return h._json({"error": "Thiếu tên tài khoản"}, 400)
     auto = 1 if str(b.get("auto_rejoin", 1)) in ("1", "true", "True", "on") else 0
+    # chap nhan ca dan LINK thay cho place_id — tu tach place/job/link
+    place_in = (b.get("place_id") or "").strip()
+    job_in = (b.get("job_id") or "").strip()
+    link_in = (b.get("join_link") or "").strip()
+    if not place_in.isdigit():
+        p, j, l = parse_game_link(place_in)
+        place_in = p or place_in
+        job_in = job_in or j
+        link_in = link_in or l
+    if link_in and not place_in.isdigit():
+        p, j, _ = parse_game_link(link_in)
+        place_in = place_in or p
+        job_in = job_in or j
     with _LOCK:
         try:
             cur = conn().execute(
-                "INSERT INTO accounts(username, display_name, place_id, job_id, device, note, auto_rejoin, created_at) "
-                "VALUES (?,?,?,?,?,?,?,?)",
+                "INSERT INTO accounts(username, display_name, place_id, job_id, device, note, auto_rejoin, join_link, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
                 (
                     username,
                     (b.get("display_name") or "").strip(),
-                    (b.get("place_id") or "").strip(),
-                    (b.get("job_id") or "").strip(),
+                    place_in,
+                    job_in,
                     (b.get("device") or "").strip(),
                     (b.get("note") or "").strip(),
                     auto,
+                    link_in,
                     time.time(),
                 ),
             )
@@ -974,7 +1014,7 @@ def api_update_account(h: Handler, params, qs):
     aid = int(params["id"])
     b = h._body()
     fields, values = [], []
-    for key in ("username", "display_name", "place_id", "job_id", "device", "note"):
+    for key in ("username", "display_name", "place_id", "job_id", "device", "note", "join_link"):
         if key in b:
             fields.append(f"{key}=?")
             values.append((b.get(key) or "").strip())
@@ -1224,6 +1264,7 @@ def api_agent_heartbeat(h: Handler, params, qs):
                 "job_id": r["job_id"],
                 "url": build_rejoin_url(r["place_id"]),
                 "deeplink": build_deeplink(r["place_id"], r["job_id"]),
+                "join_link": r["join_link"] if "join_link" in r.keys() else "",
             })
             conn().execute("UPDATE accounts SET rejoin_ack=? WHERE id=?", (now, r["id"]))
         conn().commit()

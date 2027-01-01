@@ -636,13 +636,20 @@ class Agent:
             who = act.get("username")
             acc = next((a for a in self.accounts
                         if (a.get("username") or "").strip() == who), None) or {}
-            join_link = (acc.get("join_link") or "").strip()
+            # uu tien: link tu WEB > link trong config > place_id tu web/config
+            eff = {
+                "username": who,
+                "place_id": (act.get("place_id") or acc.get("place_id") or "").strip(),
+                "job_id": (act.get("job_id") or acc.get("job_id") or "").strip(),
+                "join_link": (act.get("join_link") or acc.get("join_link") or "").strip(),
+            }
+            join_link = eff["join_link"]
             if not self.rejoin_game and not join_link:
                 # che do CHI MO APP Roblox
                 self.open_app_only()
                 print(f"[REJOIN] {who} -> chỉ mở app Roblox")
                 continue
-            links = self._join_links(acc)
+            links = self._join_links(eff)
             if not links:
                 print(f"[!] {who}: thiếu Place ID, bỏ qua")
                 continue
