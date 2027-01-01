@@ -71,11 +71,19 @@ rejoin
 **Việc 5.** (Tùy chọn) Discord: bật công tắc → dán webhook → **Gửi thử** → **Lưu**
 
 **Cài web THÀNH APP trên máy ảo (giống tool rejoin có nút bấm):**
+
+**Cách 1 — APK thật (khuyên dùng):**
+1. Chrome trên máy ảo mở: `https://rejoin-manager.onrender.com/static/rejoin.apk`
+2. Chrome tải về → bấm file tải → máy hỏi "Cài ứng dụng không xác định?" → **Cho phép** → **Cài**
+3. Màn hình chính có icon **Rejoin Tool** — bấm vào là web quản lý full màn hình (như app thật)
+4. Đăng nhập 1 lần — app nhớ đăng nhập, lần sau mở là vào thẳng
+
+**Cách 2 — lối tắt Chrome:**
 1. Mở Chrome trên máy ảo → vào địa chỉ web của ní
 2. Đăng nhập → giao diện mobile tự hiện dạng **thẻ acc kiểu app** (chấm trạng thái, nút ▶ Vào game, công tắc Tự động)
 3. Chrome → menu ⋮ → **Thêm vào Màn hình chính** → đặt tên "Rejoin"
-4. Từ giờ bấm icon **Rejoin** ngoài màn hình = mở như app thật, điều khiển agent Termux đang chạy (rejoin tay, bật/tắt tự động, thêm bớt acc)
-5. Muốn về dạng bảng: bấm nút **≡ Bảng** cạnh tiêu đề (máy tính để bảng, điện thoại để thẻ)
+
+**Lưu ý:** APK chỉ là "bảng điều khiển" hiển thị web — **não rejoin vẫn là agent Termux** (phải giữ agent chạy nền như cũ). App tự thử lại 8 lần × 15s khi server Render đang ngủ.
 
 ---
 
