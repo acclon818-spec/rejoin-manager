@@ -143,6 +143,7 @@ MIGRATIONS = [
     ("detected_offline", "ALTER TABLE accounts ADD COLUMN detected_offline INTEGER DEFAULT 0"),
     ("last_auto_rejoin", "ALTER TABLE accounts ADD COLUMN last_auto_rejoin REAL DEFAULT 0"),
     ("join_link", "ALTER TABLE accounts ADD COLUMN join_link TEXT DEFAULT ''"),
+    ("rejoin_streak", "ALTER TABLE accounts ADD COLUMN rejoin_streak INTEGER DEFAULT 0"),
 ]
 
 
@@ -984,6 +985,9 @@ def api_create_account(h: Handler, params, qs):
         p, j, _ = parse_game_link(link_in)
         place_in = place_in or p
         job_in = job_in or j
+    if place_in and not (place_in.isdigit() and len(place_in) <= 13):
+        return h._json({"error": "Place ID CHỈ là số của game (Blox Fruits: 2753915549). "
+                                 "Ní đang dán dãy số dài — xoá đi gõ đúng 10 số."}, 400)
     with _LOCK:
         try:
             cur = conn().execute(
@@ -1018,6 +1022,11 @@ def api_update_account(h: Handler, params, qs):
         if key in b:
             fields.append(f"{key}=?")
             values.append((b.get(key) or "").strip())
+    if "place_id" in b:
+        pid = (b.get("place_id") or "").strip()
+        if pid and not (pid.isdigit() and len(pid) <= 13):
+            return h._json({"error": "Place ID CHỈ là số của game (Blox Fruits: 2753915549). "
+                                     "Ní đang dán dãy số dài — xoá đi gõ đúng 10 số."}, 400)
     if "auto_rejoin" in b:
         fields.append("auto_rejoin=?")
         values.append(1 if str(b.get("auto_rejoin")) in ("1", "true", "True", "on") else 0)
@@ -1050,8 +1059,9 @@ def _issue_rejoin(aid: int, now: float, auto: bool = False) -> None:
     with _LOCK:
         conn().execute(
             "UPDATE accounts SET rejoin_requested=?, rejoin_ack=0, rejoin_count=rejoin_count+1, "
-            "last_auto_rejoin=?, detected_offline=0 WHERE id=?",
-            (now, now if auto else 0, aid),
+            "last_auto_rejoin=?, detected_offline=0, "
+            "rejoin_streak = CASE WHEN ? THEN rejoin_streak+1 ELSE 0 END WHERE id=?",
+            (now, now if auto else 0, 1 if auto else 0, aid),
         )
         conn().commit()
 
@@ -1175,7 +1185,7 @@ def api_agent_heartbeat(h: Handler, params, qs):
             else:
                 conn().execute(
                     "UPDATE accounts SET last_seen=?, place_id=?, job_id=?, device=?, "
-                    "detected_offline=0, rejoin_requested=0, status='online' WHERE id=?",
+                    "detected_offline=0, rejoin_requested=0, status='online', rejoin_streak=0 WHERE id=?",
                     (now, place_id or row["place_id"], job_id or row["job_id"],
                      device or row["device"], row["id"]),
                 )
@@ -1238,13 +1248,21 @@ def api_agent_heartbeat(h: Handler, params, qs):
         auto_fired: list[sqlite3.Row] = []
         if st["auto_rejoin"] == "1":
             cooldown = max(10, int(float(st["auto_rejoin_cooldown"])))
-            cand = conn().execute(
+            # PHANH AN TOAN: rejoin 3+ lan lien tuc ma van offline -> nghi 2 phut
+            # giua 2 lan, tranh vong lap vo han nhu acc co Place ID sai (933 lan!)
+            rows_all = conn().execute(
                 "SELECT * FROM accounts WHERE place_id != '' AND auto_rejoin = 1 "
-                "AND detected_offline = 1 "
-                "AND (? - last_auto_rejoin) > ?",
-                (now, cooldown),
+                "AND detected_offline = 1"
             ).fetchall()
-            for r in cand:
+            for r in rows_all:
+                streak = r["rejoin_streak"] if "rejoin_streak" in r.keys() else 0
+                eff = cooldown if streak < 3 else max(cooldown, 120)
+                if (now - r["last_auto_rejoin"]) <= eff:
+                    continue
+                # Place ID rac (qua dai / khong phai so) + khong co link -> khong rejoin duoc
+                pid = (r["place_id"] or "").strip()
+                if not (pid.isdigit() and len(pid) <= 13) and not (r["join_link"] or "").strip():
+                    continue
                 _issue_rejoin(r["id"], now, auto=True)
                 auto_fired.append(r)
 
