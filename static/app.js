@@ -328,6 +328,7 @@ function renderTable() {
   });
 
   const tbody = $("#tbody");
+  renderCards(rows);
   if (!rows.length) {
     tbody.innerHTML = "";
     $("#emptyState").classList.toggle("hidden", ACCOUNTS.length > 0);
@@ -379,6 +380,67 @@ function renderTable() {
 }
 
 $("#search").addEventListener("input", renderTable);
+
+/* --------------------------------------- giao diện kiểu APP (the card) */
+let VIEW_MODE = localStorage.getItem("rejoin_view") ||
+  (window.matchMedia("(max-width: 760px)").matches ? "app" : "table");
+
+function applyView() {
+  const isApp = VIEW_MODE === "app";
+  $("#appCards").classList.toggle("hidden", !isApp);
+  document.querySelector(".table-wrap").classList.toggle("hidden", isApp);
+  $("#btnView").textContent = isApp ? "≡ Bảng" : "📱 App";
+  localStorage.setItem("rejoin_view", VIEW_MODE);
+}
+$("#btnView").addEventListener("click", () => {
+  VIEW_MODE = VIEW_MODE === "app" ? "table" : "app";
+  applyView();
+  renderTable();
+});
+
+function renderCards(rows) {
+  const box = $("#appCards");
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty small">Chưa có tài khoản — bấm “+ Thêm tài khoản”.</div>';
+    return;
+  }
+  const stMap = {
+    online:    ["ok",   "Đang chạy"],
+    rejoining: ["warn", "Đang mở…"],
+    offline:   ["bad",  "Rớt / chờ"],
+  };
+  box.innerHTML = rows.map((a) => {
+    const [cls, label] = stMap[a.status] || stMap.offline;
+    return `
+    <div class="app-card ${cls}">
+      <div class="ac-head">
+        <span class="ac-dot ${cls}"></span>
+        <div class="ac-name">${esc(a.username)}${a.display_name ? `<small>${esc(a.display_name)}</small>` : ""}</div>
+        <span class="ac-status ${cls}">${label}</span>
+      </div>
+      <div class="ac-meta">
+        <span class="ac-chip mono" title="Place ID của game">🆔 ${a.place_id ? esc(a.place_id) : "chưa có ID"}</span>
+        ${a.device ? `<span class="ac-chip">📱 ${esc(a.device)}</span>` : ""}
+        <span class="ac-chip" title="Số lần đã tự rejoin">⟳ ${a.rejoin_count || 0}</span>
+        <span class="ac-chip muted">${timeAgo(a.last_seen)}</span>
+      </div>
+      <div class="ac-foot">
+        <label class="ac-auto" title="Bật/tắt tự động rejoin cho acc này">
+          <input type="checkbox" ${a.auto_rejoin ? "checked" : ""}
+                 onchange="toggleAuto(${a.id}, ${a.auto_rejoin ? 0 : 1})">
+          <span>Tự động</span>
+        </label>
+        <div class="ac-btns">
+          <button class="btn primary small" ${a.place_id ? "" : 'disabled title="Chưa có Place ID"'}
+                  onclick="doRejoin(${a.id})">▶ Vào game</button>
+          <button class="btn ghost small" title="Sửa acc" onclick='openAccountModal(${a.id})'>✎</button>
+          <button class="btn danger small" title="Xoá acc" onclick="doDelete(${a.id})">🗑</button>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+}
+applyView();
 
 /* ------------------------------------------------------------ nhat ky */
 function renderEvents(events) {

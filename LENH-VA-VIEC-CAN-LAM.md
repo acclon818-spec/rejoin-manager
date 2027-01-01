@@ -70,6 +70,13 @@ rejoin
 **Việc 4.** **Tự động rejoin: BẬT** → **Lưu**
 **Việc 5.** (Tùy chọn) Discord: bật công tắc → dán webhook → **Gửi thử** → **Lưu**
 
+**Cài web THÀNH APP trên máy ảo (giống tool rejoin có nút bấm):**
+1. Mở Chrome trên máy ảo → vào địa chỉ web của ní
+2. Đăng nhập → giao diện mobile tự hiện dạng **thẻ acc kiểu app** (chấm trạng thái, nút ▶ Vào game, công tắc Tự động)
+3. Chrome → menu ⋮ → **Thêm vào Màn hình chính** → đặt tên "Rejoin"
+4. Từ giờ bấm icon **Rejoin** ngoài màn hình = mở như app thật, điều khiển agent Termux đang chạy (rejoin tay, bật/tắt tự động, thêm bớt acc)
+5. Muốn về dạng bảng: bấm nút **≡ Bảng** cạnh tiêu đề (máy tính để bảng, điện thoại để thẻ)
+
 ---
 
 # PHẦN 4 — DÙNG HẰNG NGÀY
