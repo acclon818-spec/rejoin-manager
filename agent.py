@@ -574,8 +574,13 @@ class Agent:
         Neu acc co join_link rieng (private server) -> dung nguyen link do.
         """
         jl = (acc.get("join_link") or "").strip()
-        if jl:
+        if jl and jl.startswith(("roblox://", "https://www.roblox.com",
+                                 "https://roblox.com", "http://www.roblox.com")):
             return [jl]
+        if jl:
+            # link rac (dai dang so / khong phai link roblox) -> BO QUA,
+            # dung place_id nhu binh thuong
+            print(f"[!] {acc.get('username')}: join_link khong hop le -> bo qua, dung Place ID")
         place = (acc.get("place_id") or "").strip()
         if not place:
             return []
@@ -637,9 +642,13 @@ class Agent:
             acc = next((a for a in self.accounts
                         if (a.get("username") or "").strip() == who), None) or {}
             # uu tien: link tu WEB > link trong config > place_id tu web/config
+            # place_id tu WEB chi nhan khi hop le (so <=13 chu so) — rac bi bo qua
+            web_pid = (act.get("place_id") or "").strip()
+            cfg_pid = (acc.get("place_id") or "").strip()
+            pid = web_pid if (web_pid.isdigit() and len(web_pid) <= 13) else cfg_pid
             eff = {
                 "username": who,
-                "place_id": (act.get("place_id") or acc.get("place_id") or "").strip(),
+                "place_id": pid,
                 "job_id": (act.get("job_id") or acc.get("job_id") or "").strip(),
                 "join_link": (act.get("join_link") or acc.get("join_link") or "").strip(),
             }

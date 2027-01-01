@@ -310,6 +310,18 @@ def build_deeplink(place_id: str, job_id: str = "") -> str:
     return link
 
 
+def _valid_place(p: str) -> bool:
+    """Place ID hop le: CHI so, <=13 chu so (Blox Fruits: 2753915549)."""
+    p = (p or "").strip()
+    return bool(p.isdigit()) and len(p) <= 13
+
+
+def _valid_link(s: str) -> bool:
+    """Link rejoin hop le: bat dau roblox:// hoac https://www.roblox.com..."""
+    s = (s or "").strip()
+    return bool(s) and s.startswith(("roblox://", "https://www.roblox.com", "https://roblox.com", "http://www.roblox.com"))
+
+
 def _auto_block_reason(r: sqlite3.Row, st: dict, now: float) -> str:
     """Lý do tại sao acc này CHƯA được tự rejoin — hiện ngay trên thẻ acc."""
     if st.get("auto_rejoin") != "1":
@@ -319,9 +331,9 @@ def _auto_block_reason(r: sqlite3.Row, st: dict, now: float) -> str:
     if not r["detected_offline"]:
         return ""  # đang online hoặc chưa xác nhận rớt — không cần rejoin
     pid = (r["place_id"] or "").strip()
-    has_link = bool((r["join_link"] or "").strip())
-    if not ((pid.isdigit() and len(pid) <= 13) or has_link):
-        return "Place ID sai (phải đúng số game: Blox Fruits 2753915549) và không có link server — sửa acc ngay"
+    has_link = _valid_link(r["join_link"])
+    if not (_valid_place(pid) or has_link):
+        return "Place ID sai (phải đúng số game: Blox Fruits 2753915549) và không có link server hợp lệ — sửa acc ngay"
     streak = r["rejoin_streak"] if "rejoin_streak" in r.keys() else 0
     cooldown = max(10, int(float(st.get("auto_rejoin_cooldown") or 60)))
     eff = cooldown if streak < 3 else max(cooldown, 120)
@@ -1059,6 +1071,11 @@ def api_update_account(h: Handler, params, qs):
         if pid and not (pid.isdigit() and len(pid) <= 13):
             return h._json({"error": "Place ID CHỈ là số của game (Blox Fruits: 2753915549). "
                                      "Ní đang dán dãy số dài — xoá đi gõ đúng 10 số."}, 400)
+    if "join_link" in b:
+        jl = (b.get("join_link") or "").strip()
+        if jl and not _valid_link(jl):
+            return h._json({"error": "Link server phải là link roblox://… hoặc https://www.roblox.com/… "
+                                     "— dãy số/link lạ bị chặn. Không có server riêng thì XOÁ TRỐNG ô này."}, 400)
     if "auto_rejoin" in b:
         fields.append("auto_rejoin=?")
         values.append(1 if str(b.get("auto_rejoin")) in ("1", "true", "True", "on") else 0)
@@ -1190,20 +1207,25 @@ def api_agent_heartbeat(h: Handler, params, qs):
 
             row = conn().execute("SELECT * FROM accounts WHERE username=?", (uname,)).fetchone()
             if row is None:
+                # agent tu them acc moi — chi nhan place ID HOP LE (bo qua rac)
                 cur = conn().execute(
                     "INSERT INTO accounts(username, place_id, job_id, device, last_seen, status, created_at) "
                     "VALUES (?,?,?,?,?,?,?)",
-                    (uname, place_id, job_id, device, now, "online", now),
+                    (uname, place_id if _valid_place(place_id) else "",
+                     job_id, device, now, "online", now),
                 )
                 conn().commit()
                 log_event(cur.lastrowid, uname, "create", f"Agent tự thêm {uname}")
                 continue
 
             if detected == "offline":
+                # CHI nhan place ID hop le tu agent — rac bi bo qua,
+                # giu nguyen place ID dang co (sua tren web se DUOC GIU)
+                new_pid = place_id if _valid_place(place_id) else row["place_id"]
                 conn().execute(
                     "UPDATE accounts SET last_seen=?, place_id=?, job_id=?, device=?, "
                     "detected_offline=1, rejoin_requested=0 WHERE id=?",
-                    (now, place_id or row["place_id"], job_id or row["job_id"],
+                    (now, new_pid, job_id or row["job_id"],
                      device or row["device"], row["id"]),
                 )
                 conn().commit()
@@ -1215,10 +1237,11 @@ def api_agent_heartbeat(h: Handler, params, qs):
                         subject=uname, device=device,
                     )
             else:
+                new_pid = place_id if _valid_place(place_id) else row["place_id"]
                 conn().execute(
                     "UPDATE accounts SET last_seen=?, place_id=?, job_id=?, device=?, "
                     "detected_offline=0, rejoin_requested=0, status='online', rejoin_streak=0 WHERE id=?",
-                    (now, place_id or row["place_id"], job_id or row["job_id"],
+                    (now, new_pid, job_id or row["job_id"],
                      device or row["device"], row["id"]),
                 )
                 conn().commit()
