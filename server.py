@@ -310,6 +310,29 @@ def build_deeplink(place_id: str, job_id: str = "") -> str:
     return link
 
 
+def _auto_block_reason(r: sqlite3.Row, st: dict, now: float) -> str:
+    """Lý do tại sao acc này CHƯA được tự rejoin — hiện ngay trên thẻ acc."""
+    if st.get("auto_rejoin") != "1":
+        return "Công tắc 'Tự động rejoin' trong Cài đặt đang TẮT (bấm Lưu sau khi bật)"
+    if not r["auto_rejoin"]:
+        return "Công tắc 'Tự động' trên thẻ acc này đang TẮT"
+    if not r["detected_offline"]:
+        return ""  # đang online hoặc chưa xác nhận rớt — không cần rejoin
+    pid = (r["place_id"] or "").strip()
+    has_link = bool((r["join_link"] or "").strip())
+    if not ((pid.isdigit() and len(pid) <= 13) or has_link):
+        return "Place ID sai (phải đúng số game: Blox Fruits 2753915549) và không có link server — sửa acc ngay"
+    streak = r["rejoin_streak"] if "rejoin_streak" in r.keys() else 0
+    cooldown = max(10, int(float(st.get("auto_rejoin_cooldown") or 60)))
+    eff = cooldown if streak < 3 else max(cooldown, 120)
+    rest = eff - (now - r["last_auto_rejoin"])
+    if rest > 0:
+        if streak >= 3:
+            return f"Phanh an toàn: nghỉ thêm {int(rest)}s vì rejoin {streak} lần liên tục không vào được (kiểm tra Place ID/link!)"
+        return f"Nghỉ giữa 2 lần tự rejoin — còn khoảng {int(rest)}s"
+    return ""  # đủ điều kiện — heartbeat tới sẽ tự bắn
+
+
 def row_to_account(row: sqlite3.Row, now: float | None = None) -> dict:
     now = now or time.time()
     d = dict(row)
@@ -929,11 +952,20 @@ def api_set_settings(h: Handler, params, qs):
 # ============================================================ API: DASHBOARD
 @route("GET", "/api/state")
 def api_state(h: Handler, params, qs):
+    st_live = get_settings()  # NGOAI _LOCK (get_settings tu khoá — tránh deadlock)
+    now_s = time.time()
     with _LOCK:
         rows = conn().execute(
             "SELECT * FROM accounts ORDER BY username COLLATE NOCASE"
         ).fetchall()
-        accounts = [row_to_account(r) for r in rows]
+        accounts = []
+        for r in rows:
+            a = row_to_account(r)
+            try:
+                a["auto_block"] = _auto_block_reason(r, st_live, now_s)
+            except Exception:
+                a["auto_block"] = ""
+            accounts.append(a)
         ev = conn().execute(
             "SELECT * FROM events ORDER BY created_at DESC LIMIT 60"
         ).fetchall()

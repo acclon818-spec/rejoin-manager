@@ -356,6 +356,7 @@ function renderTable() {
           <div class="acc-name">${esc(a.username)}</div>
           ${a.display_name ? `<div class="acc-sub">${esc(a.display_name)}</div>` : ""}
           ${a.note ? `<div class="acc-sub">📝 ${esc(a.note)}</div>` : ""}
+          ${a.auto_block ? `<div class="ac-block">⚠ ${esc(a.auto_block)}</div>` : ""}
         </td>
         <td class="mono">${a.place_id ? esc(a.place_id) : '<span style="color:#5f7285">—</span>'}</td>
         <td>${a.device ? esc(a.device) : '<span class="muted">—</span>'}</td>
@@ -421,6 +422,7 @@ function renderCards(rows) {
       <div class="ac-meta">
         <span class="ac-chip mono" title="Place ID của game">🆔 ${a.place_id ? esc(a.place_id) : "chưa có ID"}</span>
         ${a.join_link ? '<span class="ac-chip" title="Acc luôn vào đúng server riêng này">🔗 server riêng</span>' : ""}
+        ${a.auto_block ? `<div class="ac-block">⚠ ${esc(a.auto_block)}</div>` : ""}
         ${a.device ? `<span class="ac-chip">📱 ${esc(a.device)}</span>` : ""}
         <span class="ac-chip" title="Số lần đã tự rejoin">⟳ ${a.rejoin_count || 0}</span>
         <span class="ac-chip muted">${timeAgo(a.last_seen)}</span>
